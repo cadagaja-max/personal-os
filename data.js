@@ -38,7 +38,7 @@ const DC=(()=>{
      let j=0;ordered=ordered.map(id=>common.has(id)?chosen[j++]:id);
      return ordered.map(id=>result.get(id));
    }
-   const merged={formatVersion:1,revision:local.revision,updated:local.updated,apps:records('apps','アプリ'),categories:pick(['categories'],'カテゴリー一覧',b.categories,l.categories,r.categories),ideas:records('ideas','アイディア'),theme:pick(['theme'],'テーマ',b.theme,l.theme,r.theme),files:records('files','ファイル参照')};
+   const merged={formatVersion:Math.max(b.formatVersion,l.formatVersion,r.formatVersion),revision:local.revision,updated:local.updated,apps:records('apps','アプリ'),categories:pick(['categories'],'カテゴリー一覧',b.categories,l.categories,r.categories),ideas:records('ideas','アイディア'),theme:pick(['theme'],'テーマ',b.theme,l.theme,r.theme),files:records('files','ファイル参照'),actions:records('actions','ACTION')};
    // A category deleted concurrently with assignment must not silently orphan the app.
    const allowed=new Set(merged.categories);if(merged.apps.some(a=>!allowed.has(a.category)&& (b.categories.includes(a.category)||l.categories.includes(a.category)||r.categories.includes(a.category)))){
      if(!conflicts.some(c=>!c.choice))throw Error('カテゴリー削除とアプリ分類が競合しています。両方のJSONを保存して手動確認してください');
