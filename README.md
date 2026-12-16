@@ -140,3 +140,13 @@ index.html、app.js、data.js（新規）、app-info.json、sw.js、README.md、
 - 変更ファイル：app.js、action.js、data.js、index.html、style.css、sw.js、app-info.json、README.md。新規：design.js、TEST_REPORT_v1.5.md。他は前版同一。
 - アップロード：https://github.com/cadagaja-max/personal-os/upload/main
 - 起動：https://cadagaja-max.github.io/personal-os/?v=1.5
+
+## v1.8 AUTOMATION（一括候補作成）
+- DEVまたはUPDATEから「一括更新を開く」。LIBRARYの保存済みUpdates ZIPからも「一括更新に使用」で直接取り込める。従来のUPDATE/RELEASEのテスト機能は維持。
+- ZIPを選択すると検査し、app-info.jsonのappId・repositoryを登録台帳と照合。PERSONAL OSの更新先未登録時のみ既知の固定リポジトリを使う。対象はcadagaja-max配下の公開mainリポジトリのみ。現行app-infoのID・リポジトリ・データ形式一致が必須（接続テスト専用は例外）。実際の機能互換性は別途検証が必要。
+- Google認証とフォルダ確認→対象だけにContents Read and writeを許可したFine-grained tokenで接続→更新内容を確認。公開用ファイル・対象・差分・互換性を確認し、母艦設定の非公開Drive退避に同意して「バックアップして候補を作成」。トークンはメモリのみ。テスト用トークンを本番へ流用しない。以前画像等で露出したトークンは失効させ、新しいものを使用する。
+- 元ZIPは対象Updates、現行mainの全ソースZIPは対象Sources、PERSONAL OS設定JSONは母艦Backupsへ保存。各保存後に読み戻し検証。同一内容は再利用。設定同期の世代には触れない。個別アプリの登録データは別途エクスポートが必要。
+- 差分のみで候補コミットを作り、ツリー全体とmainの基準SHAを再検査。履歴を端末保存してから新規候補ブランチを作成。mainを更新しない。候補も公開リポジトリから閲覧可能。ZIPにないファイルは削除しない。候補復旧は元ツリーを持つ新規コミット、forceなし。未確定履歴がある場合は状態確認後に操作。ブランチへのアクセスには同じ対象のZIPを選択し再認証する。
+- 履歴は端末固有、Driveへの保管ファイルは共有設定と独立。公開・Pages確認は従来のRELEASE TEST専用機能のみで、本番の公開切替・自動配信・本人だけのアクセス制御は未実装。候補ブランチを作ってもPages上では自動起動できない。PERSONAL OS本体の今回の導入は従来どおり手動GitHubアップロード。
+- 公開URL（https://cadagaja-max.github.io）では標準の公開OAuthクライアントIDを利用でき、入力不要。秘密鍵やトークンは含めない。必要な場合だけ端末設定で別IDを指定。認証期限切れは再認証。LIBRARYの取得ボタンは青色「↓ ダウンロード」に変更。
+- 現行ソース退避上限は100ファイル・20MB（格納ZIPも20MB）、ASCIIパス・通常ファイルのみ。実行ファイルモード、リンク、サブモジュールなどは停止。既存アプリのデータ形式変更は自動処理対象外。設定形式4・既存キー維持。
