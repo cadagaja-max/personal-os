@@ -1,5 +1,5 @@
-const CACHE='personal-os-shell-v1.6';
-const ASSETS=['./','./index.html','./style.css?v=1.6','./app.js?v=1.6','./build.js?v=1.6','./action.js?v=1.6','./design.js?v=1.6','./update.js?v=1.6','./release.js?v=1.6','./data.js?v=1.6','./manifest.json','./icon192.png','./icon512.png'];
+const CACHE='personal-os-shell-v1.7';
+const ASSETS=['./','./index.html','./style.css?v=1.7','./app.js?v=1.7','./library.js?v=1.7','./build.js?v=1.7','./action.js?v=1.7','./design.js?v=1.7','./update.js?v=1.7','./release.js?v=1.7','./data.js?v=1.7','./manifest.json','./icon192.png','./icon512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(a=>new Request(a,{cache:'reload'}))))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('personal-os-shell-')&&k!==CACHE).map(k=>caches.delete(k))))));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url),base=new URL(self.registration.scope);if(e.request.method!=='GET'||u.origin!==base.origin||!u.pathname.startsWith(base.pathname))return;const asset=ASSETS.find(a=>{const x=new URL(a,base);return x.pathname===u.pathname&&(x.search===u.search||e.request.mode==='navigate')});if(!asset)return;e.respondWith(fetch(e.request,{cache:'no-store'}).catch(()=>caches.open(CACHE).then(c=>c.match(asset)).then(r=>r||Response.error())))});
