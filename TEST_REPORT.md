@@ -1,6 +1,6 @@
-# v1.0.1 検証結果（修正候補）
-- v1.0の配布ZIPを基準に修正。公開ソースの取得不可につき、別の変更がないことを公開前に確認すること。
-- 報告：iPhoneでOAuth、基本・アプリ別フォルダ作成、設定保存を画面で確認。iPadでID入力画面のSafari終了が報告された。原因は未確定。
-- 修正：OAuth ID入力のみ直接入力に変更。端末設定キーを維持し、ID保存時は母艦設定を書き換えない。クライアントIDの形式検証を維持。
-- 構文・ZIP整合性検査を実施。iPad実機・公開動作・再認証・復元は未検証。
-- 実機確認：v1.0.1のヘッダーを確認→SETTINGS→ID貼り付け→保存→Google認証→フォルダ確認→設定を復元。iPadでは先に設定保存を押さない。SafariのWebサイトデータは削除しない。
+# v1.1 検証報告（2026-12-16）
+- 基準：添付 personal-os-main.zip / v1.0.1。既存の `personal-os:workspace:v1`、`personal-os:device:v1`、manifest、アイコンを維持。履歴のみ別キー。
+- 合格：node --check（app.js、update.js、sw.js）、配布ZIP整合性。
+- 合格：Nodeの模擬APIテストにて実際のテストZIP展開、CRC、app-info識別、Drive退避呼出し、差分、blob SHA照合、候補への単一コミット、元ツリー復旧、main不変、PAT非保存を確認。相対パス・秘密文字列・大文字小文字違い重複・CRC不一致を拒否することも確認。
+- 制限：Chromiumでページ起動を試みたが環境ポリシー ERR_BLOCKED_BY_ADMINISTRATOR により未実行。画面上の操作、PWAキャッシュ更新、実Google Drive/GitHub API、iPhone/iPad実機、既存設定の画面での回帰テストは未確認。模擬API結果を実接続成功とはみなさない。
+- 本番書込・公開操作は実装せず、テストリポジトリに固定。実機でテストを完了後、次版で本番候補更新・公開保留を検討。
