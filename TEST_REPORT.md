@@ -1,12 +1,11 @@
-# PERSONAL OS v1.2 検証報告（2026-12-16）
+# PERSONAL OS v1.3 検証報告（2026-12-16）
+基準：前回配布 PERSONAL_OS_v1_2.zip。ユーザーによるv1.2起動・正式公開・ロールバック・候補再登録・先行利用確認済み。公開中ソースの直接照合はアクセス制約で未完了。
 
-基準：PERSONAL_OS_v1_1_1.zip（前回配布ファイル）。公開ソースの直接照合はWebのアクセス制限・DNS制限により未完了。現行公開版の表示はユーザーのスクリーンショットでv1.1、UPDATE画面・実更新・復旧は正常。公開コードの完全一致は未確認。
+## 今回実行した検査
+- 全JavaScriptのnode --check。
+- Node VM上の模擬DOMで9画面の描画、版表示を確認。既存UPDATE/RELEASEの模擬API回帰：ZIP取込・安全検査・候補更新・復旧・main不変、正式公開・Pages未一致/一致・復旧・競合停止・PAT非保存。
+- 2端末・模擬Driveによる初回保存／明示復元、双方向同期、両側変更時の停止、過去世代を新世代として復元、通信失敗後の再試行、端末退避容量不足時の置換停止、並行作成で複数head検知・両世代保持、auto tick、異なる同期先への自動書込停止、別タブ変更検知、認証トークン非保存。
+- 既存保存キー、形式、アイコン、CSS、manifest、update.js、release.jsを維持。ZIP整合性。
 
-## 実行した検査
-- node --check：app.js、update.js、release.js、sw.js 全件成功。
-- 実行コードをNode VM上の模擬DOMと模擬GitHub/Pages APIでテスト（実ネット接続なし）。HOME/APPS/DATA/SETTINGS/DEV/IDEA/LIBRARY/UPDATE/RELEASEの描画、実行時版表記、ZIP取込済み表示、接続共有、公開設定読込、候補取下げ・登録、正式公開、配信未一致→一致、直前公開前の設定復旧、元のファイルハッシュ一致、外部変更での非fast-forward拒否、未確定履歴の状態照会、書込み先がrelease-test/release.jsonのみ、PAT非保存を確認。
-- 既存UPDATE CENTERの模擬API回帰：ZIP解凍/CRC・対象判別、Drive退避、差分確認、候補ブランチへの一括更新、復旧、main不変、PAT非保存。相対パス・秘密文字列・重複パス・CRC不正の拒否を確認。
-- 既存のworkspace/device/update-journal保存キー、アイコン、manifest、CSS、ワークスペース形式を維持。release-journalは別キー。変更ファイルはREADMEに記載。
-
-## 未検証と制約
-Chromiumでのブラウザ検証を試したが、localhostおよび模擬URLのナビゲーションはERR_BLOCKED_BY_ADMINISTRATORで失敗。実ブラウザ表示、Service Workerキャッシュ移行、iPhone/iPad/PCでのv1.2操作、実際のGitHub書込み・Pages配信、他端末での切替は未検証。今回の公開管理は既存Release Test v1.0/v1.1に限定。本番アプリの任意ZIP更新・先行配信・正式公開や実データ互換性は未実装／未検証。Google Driveの自動同期も未実装。現在公開中のソースと配布済みv1.1.1の完全一致は確認できていないため、公開ソースの退避・差異確認後に更新すること。
+## 未検証・制約
+実ブラウザはChromiumで起動を試みたがDOMを取得できず未検証。Google Drive実APIによるv1.3同期、iPhone/iPad/PC実機、自動再認証後の再開、世代一覧/バックアップ追加の実操作、Service Worker更新は未検証。同期は認証中・前面表示時のみ。Driveで同時作成した場合は検知して停止し、原子的ロックや複数headの自動マージはない。各アプリの実データ同期・自動バックアップ・本番への直接更新は未実装。公開ソースの差分確認後にアップロードすること。
