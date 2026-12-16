@@ -1,5 +1,5 @@
-const CACHE='personal-os-shell-v2.1';
-const ASSETS=['./','./index.html','./style.css?v=2.1','./app.js?v=2.1','./library.js?v=2.1','./automation.js?v=2.1','./publish.js?v=2.1','./build.js?v=2.1','./action.js?v=2.1','./design.js?v=2.1','./update.js?v=2.1','./release.js?v=2.1','./data.js?v=2.1','./manifest.json','./icon192.png','./icon512.png'];
+const CACHE='personal-os-shell-v2.2';
+const ASSETS=['./','./index.html','./style.css?v=2.2','./app.js?v=2.2','./library.js?v=2.2','./automation.js?v=2.2','./meru-guard.js?v=2.2','./publish.js?v=2.2','./build.js?v=2.2','./action.js?v=2.2','./design.js?v=2.2','./update.js?v=2.2','./release.js?v=2.2','./data.js?v=2.2','./manifest.json','./icon192.png','./icon512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(a=>new Request(a,{cache:'reload'}))))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('personal-os-shell-')&&k!==CACHE).map(k=>caches.delete(k))))));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url),base=new URL(self.registration.scope);if(e.request.method!=='GET'||u.origin!==base.origin||!u.pathname.startsWith(base.pathname))return;const asset=ASSETS.find(a=>{const x=new URL(a,base);return x.pathname===u.pathname&&(x.search===u.search||e.request.mode==='navigate')});if(!asset)return;e.respondWith(fetch(e.request,{cache:'no-store'}).catch(()=>caches.open(CACHE).then(c=>c.match(asset)).then(r=>r||Response.error())))});
