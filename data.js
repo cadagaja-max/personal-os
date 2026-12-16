@@ -14,7 +14,7 @@ const DC=(()=>{
  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const sameContent=(a,b)=>eq(content(a),content(b));
  function mergeSettings(base,local,remote,choices={}){
-   const b=content(base),l=content(local),r=content(remote), conflicts=[];
+   const b=content(base),l=content(local),r=content(remote), conflicts=[];const schema=Math.max(b.formatVersion,l.formatVersion,r.formatVersion);if(schema>=3)for(const v of [b,l,r])v.actions=v.actions.map(a=>({...a,icon:a.icon||''}));
    function conflict(path,label,b,l,r){const key=JSON.stringify(path);const choice=choices[key];conflicts.push({key,label,base:b,local:l,remote:r,choice:choice==='local'||choice==='remote'?choice:''});return choice==='remote'?r:l}
    function pick(path,label,b,l,r){if(eq(l,r))return l;if(eq(l,b))return r;if(eq(r,b))return l;return conflict(path,label,b,l,r)}
    const labels={favorite:'お気に入り',name:'名称',category:'カテゴリー',version:'版番号',url:'起動URL',repo:'GitHub',symbol:'アイコン文字',color:'カラー',status:'状態',memo:'メモ',history:'変更履歴',icon:'画像アイコン',priority:'優先度',folder:'フォルダ',appId:'対象アプリ'};
@@ -38,7 +38,7 @@ const DC=(()=>{
      let j=0;ordered=ordered.map(id=>common.has(id)?chosen[j++]:id);
      return ordered.map(id=>result.get(id));
    }
-   const merged={formatVersion:Math.max(b.formatVersion,l.formatVersion,r.formatVersion),revision:local.revision,updated:local.updated,apps:records('apps','アプリ'),categories:pick(['categories'],'カテゴリー一覧',b.categories,l.categories,r.categories),ideas:records('ideas','アイディア'),theme:pick(['theme'],'テーマ',b.theme,l.theme,r.theme),files:records('files','ファイル参照'),actions:records('actions','ACTION')};
+   const merged={formatVersion:schema,revision:local.revision,updated:local.updated,apps:records('apps','アプリ'),categories:pick(['categories'],'カテゴリー一覧',b.categories,l.categories,r.categories),ideas:records('ideas','アイディア'),theme:pick(['theme'],'テーマ',b.theme,l.theme,r.theme),files:records('files','ファイル参照'),actions:records('actions','ACTION')};
    // A category deleted concurrently with assignment must not silently orphan the app.
    const allowed=new Set(merged.categories);if(merged.apps.some(a=>!allowed.has(a.category)&& (b.categories.includes(a.category)||l.categories.includes(a.category)||r.categories.includes(a.category)))){
      if(!conflicts.some(c=>!c.choice))throw Error('カテゴリー削除とアプリ分類が競合しています。両方のJSONを保存して手動確認してください');
