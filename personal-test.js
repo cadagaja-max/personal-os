@@ -1,7 +1,7 @@
 'use strict';
 // Local diagnostics. Only synthetic records enter the test storage or report.
 const PT=(()=>{
- const key='personal-os:diagnostics:v2.6',build='2.6';
+ const key='personal-os:diagnostics:v2.8',build='2.8';
  const manual={
   basic:'PC・iPhone・iPadで起動し、表示版と登録内容を確認',
   ui:'変更画面を開き、縦横の表示、タップとPCのクリックを確認',
@@ -46,11 +46,13 @@ const PT=(()=>{
   ok(saved.pagesStatus===(offline?'配信未一致':'配信一致')&&saved.pagesCount===(offline?'0/1':'1/1'))
  }
  const tests=[
+ ['暗号化・復号と不正データ拒否（12項目）','同期移行を保留してください。',async()=>ok(await Sync28.selftest()===12)],
+ ['３端末の設定統合と競合停止','旧同期を維持してください。',Sync28.simulate],
  ['模擬配信の一致判定','更新を保留し、配信照合の処理を確認してください。',()=>delivery(false)],
  ['模擬通信断での誤判定防止','公開を再実行せず、配信状態を確認してください。',()=>delivery(true)],
  ['画面と読込ファイルの版','オンラインで母艦をすべて閉じ、開き直してください。',()=>{
    const refs=[...document.querySelectorAll('script[defer][src],link[rel=stylesheet]')].map(x=>x.getAttribute('src')||x.getAttribute('href')).filter(x=>!x.includes('://'));
-   ok(VERSION===build&&$('versionLabel').textContent.endsWith('v'+build)&&refs.length===15&&refs.every(x=>x.endsWith('?v='+build))&&refs.includes('personal-test.js?v='+build));
+   ok(VERSION===build&&$('versionLabel').textContent.endsWith('v'+build)&&refs.length===16&&refs.includes('sync28.js?v='+build)&&Sync28.version===build&&refs.every(x=>x.endsWith('?v='+build))&&refs.includes('personal-test.js?v='+build));
  }],
  ['現在の画面幅と操作ボタン','向きと表示倍率を確認し、はみ出す画面を控えてください。',()=>{
    ok(document.documentElement.scrollWidth<=innerWidth+1&&['askMomo','mode','ptStart'].every(id=>$(id)?.getBoundingClientRect().width>0));

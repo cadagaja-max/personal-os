@@ -56,7 +56,7 @@ const AO=(()=>{
   if(busy||driveBusy||UC.legacyBusy())return;
   if(!confirm('このブラウザの公開・復旧テスト用ZIPを作ります。接続中のGitHubトークンと差分確認はリセットされます。この操作では公開しません。'))return;
   const original=pkg&&!dest.test?pkg.file:returnZip;
-  const v='2.6-test-'+uid().replace(/-/g,'').slice(0,12);
+  const v='2.8-test-'+uid().replace(/-/g,'').slice(0,12);
   const data={formatVersion:1,appId:'personal-os-drive-test',name:'PERSONAL OS TEST',repository:TEST,version:v};
   const file=new File([BC.zip({'app-info.json':JSON.stringify(data),'pos-device-test.txt':'PERSONAL OS / '+v})],'PERSONAL_OS_device_test.zip',{type:'application/zip'});
   run(async()=>{returnZip=original;await load(file)});
