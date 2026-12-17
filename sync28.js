@@ -230,15 +230,17 @@ const Enrol=(()=>{
   return {load:()=>tx('readonly',s=>s.get('this')),save:v=>tx('readwrite',s=>s.put(v,'this')),close:()=>db.close()}
  }
  const fileName=t=>t+'.json';
+ class Temporary extends Error{constructor(kind){super('一時的な通信エラーです。設定を変更せず再照合してください。');this.kind=kind}}
+ const transient=status=>[408,429,500,502,503,504].includes(status);
  function transport(guard,signal){
   const fields='id,name,mimeType,parents,ownedByMe,shared,trashed,appProperties,version,size';
   async function call(path,options={}){
    guard();
-   const r=await fetch(base+path,{cache:'no-store',redirect:'error',...options,signal,headers:{...options.headers,Authorization:'Bearer '+token}});
-   guard();
+   let r;try{r=await fetch(base+path,{cache:'no-store',redirect:'error',...options,signal,headers:{...options.headers,Authorization:'Bearer '+token}})}catch(e){if(!signal.aborted&&e instanceof TypeError)throw new Temporary('network');throw e}
+   guard();if(transient(r.status))throw new Temporary('network');
    if(r.status===404&&options.method!=='POST')return null;
    assert(r.ok,r.status===401?'認証切れです。再認証後に登録状況を確認してください。':'Driveの応答を確認できません。再送せず登録状況を確認してください。');
-   const out=await r.json();guard();return out
+   let out;try{out=await r.json()}catch(e){if(!signal.aborted&&e instanceof TypeError)throw new Temporary('network');throw e}guard();return out
   }
   function check(x,parent,type){
    assert(x&&validId(x.id)&&x.ownedByMe===true&&x.shared===false&&x.trashed===false&&(type==="vault29"?x.appProperties?.posVault===marker:x.appProperties?.posDevice===marker)&&
@@ -251,14 +253,23 @@ const Enrol=(()=>{
    assert(v&&!v.nextPageToken&&!v.incompleteSearch&&Array.isArray(v.files)&&v.files.length<99,'登録履歴の一覧が不完全です。操作を止めてください。');
    return v.files
   }
-  async function read(id,parent,type){
+  async function read(id,parent,type,expected){
    assert(validId(id));
    const path=api+'/'+id,meta=()=>call(path+'?fields='+fields),first=await meta();
    if(!first)return null;
    check(first,parent,type);assert(first.id===id,mismatch);
    if(!parent)return true;
    const body=await call(path+'?alt=media'),end=await meta();
-   check(end,parent,type);assert(body&&end.id===id&&first.version&&first.version===end.version,mismatch);return body
+   check(end,parent,type);assert(body&&end.id===id&&first.version&&end.version,mismatch);
+   if(first.version===end.version)return body;
+   const stop='読込中に版が変わりました。再送せず「今すぐ照合・同期」で確認してください。';
+   assert(type==='vault29'&&expected&&BigInt(end.version)>BigInt(first.version)&&canonical(body)===canonical(expected),stop);
+   // Recheck only a locally retained signed envelope. Never repeat an upload here.
+   await new Promise(resolve=>setTimeout(resolve,600));
+   const second=await call(path+'?alt=media'),after=await meta();
+   check(after,parent,type);
+   assert(after.id===id&&after.version===end.version&&second&&canonical(second)===canonical(expected),'送信記録の再照合が完了しません。自動反映を停止しました。');
+   return second
   }
   async function put({id,parent,type,body}){
    const meta={id,name:parent?fileName(type):name,mimeType:parent?'application/json':folderType,appProperties:type==='vault29'?{posVault:marker}:{posDevice:marker}};
@@ -343,7 +354,7 @@ const Enrol=(()=>{
  function screen(stable){
   const line=el('p','先にGoogle認証し、PCから登録を始めます。','muted'),area=el('div'),note=el('p','','muted');
   line.id='deviceStatus';line.setAttribute('role','status');
-  const box=panel(el('small','PERSONAL SYNC　/　v2.9'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
+  const box=panel(el('small','PERSONAL SYNC　/　v2.9.1'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
   const add=(id,label,fn)=>{const b=button(label,fn,'primary');b.id=id;area.append(actions(b));return b};
   const refresh=()=>add('devices281','登録状況を確認',()=>run('read'));
   const init=()=>add('pc281','このPCを管理端末にする',()=>run('create'));
@@ -481,7 +492,7 @@ const Enrol=(()=>{
   }
   return box
  }
- // PERSONAL OS v2.9. Dedicated signing identities authenticate separate ECDH keys.
+ // PERSONAL OS v2.9.1. Dedicated signing identities authenticate separate ECDH keys.
 // The only exported key bytes are the public points. A fresh data key is wrapped for every recipient.
 const vault=(()=>{
  const channel='personal-os-29',pref='personal-os:secure29',pause='競合を検出しました。自動反映を停止し、双方を保持しました。';
@@ -540,66 +551,96 @@ const vault=(()=>{
  const active=()=>Boolean(prefs().active);
  const auto=()=>active()&&prefs().auto===true;
  function set(v){const raw=JSON.stringify({...prefs(),...v});localStorage.setItem(pref,raw);assert(localStorage.getItem(pref)===raw)}
- let running=false,stopped=!!prefs().hold,message=prefs().hold?'前回の確認が未完了です。手動で再照合してください。':'',pendingTimer,activeController;
+ const delays=[5000,15000,45000];
+ function retryDelay(bg,kind,count){
+  return bg&&Number.isInteger(count)&&count>=0&&count<delays.length&&['network','timeout','hidden','offline','index'].includes(kind)?delays[count]:0
+ }
+ let running=false,stopped=!!prefs().hold,message='',pendingTimer,activeController,pendingCause='',phase='',foreign=false;
  const idle=()=>!document.hidden&&!$('dialog').open&&!['UPDATE','AUTOMATION','RELEASE'].includes(page)&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);
  const pinState=()=>[token,localStorage.getItem(KEY),JSON.stringify(state),localStorage.getItem(pref)];
  function paint(){
   const p=$('state29');if(!p)return;
-  const settings=prefs();
-  p.textContent=(active()?(auto()?'自動 ON':'自動 OFF'):'未開始')+' · '+(running?'処理中':stopped?'保留':!connected()?'Google認証待ち':'待機中')+(settings.last?'　最終一致 '+new Date(settings.last).toLocaleString('ja-JP'):'');
-  $('info29').textContent=message||'最初は３台それぞれで「鍵を準備・確認」。設定はまだ送信されません。';
+  const s=prefs(),waiting=s.retryAt&&auto()&&!stopped&&!running;
+  const stage=running?'処理中':stopped?'要確認':!navigator.onLine?'通信待ち':!connected()?'Google認証待ち':waiting?'再照合待ち':s.last?'待機中':'準備';
+  const gen=s.generation&&s.last?' · 第'+s.generation+'世代':'';
+  p.textContent=(active()?(auto()?'自動 ON':'自動 OFF'):'未開始')+' · '+stage+gen+(s.last?'　最終一致 '+new Date(s.last).toLocaleString('ja-JP'):'');
+  const info=$('info29');
+  const guidance=stopped?'前回の確認が未完了です。手動で再照合してください。':!navigator.onLine?'通信が戻るまで設定を保持します。':!connected()?'下のGoogle認証で接続してください。':waiting?'接続を確認して再照合します。':s.last?'前回の照合は完了しました。':'最初は３台それぞれで「鍵を準備・確認」。設定はまだ送信されません。';
+  info.textContent=running?message:stopped?(message||guidance):!navigator.onLine||!connected()?guidance:waiting?'自動再照合 '+s.retries+' / 3 · '+new Date(s.retryAt).toLocaleTimeString('ja-JP')+' 以降に確認します。':message||guidance;
+  info.className='progress29 '+(running||waiting?'check29':stopped?'warn29':s.last&&connected()&&navigator.onLine?'ok29':'');
   $('auto29').textContent=auto()?'暗号化の自動同期をOFF':'暗号化の自動同期をON';
-  $('auto29').disabled=!active()||running||(!auto()&&(!settings.last||stopped));
+  $('auto29').disabled=!active()||running||(!auto()&&(!s.last||stopped));
   $('off29').hidden=!active();
   for(const id of ['key29','run29','off29'])$(id).disabled=running;
-  $('run29').textContent=active()?'今すぐ照合・同期':'初回の内容を確認'
+  $('run29').textContent=running?phase+'…':active()?'今すぐ照合・同期':'初回の内容を確認'
  }
+ function step(label,description){phase=label;message=description;paint()}
  function schedule(ms=90000){
   clearTimeout(pendingTimer);
-  if(auto()&&!stopped&&!prefs().hold&&!document.hidden)pendingTimer=setTimeout(async()=>{
-   if(idle()&&connected()&&!driveBusy&&!running&&!busy&&!UC.isBusy()&&!PT.isBusy())await run('auto');
-   else{paint();schedule(15000)}
-  },ms)
+  const s=prefs();
+  if(!auto()||stopped||s.hold||document.hidden||foreign||running||!navigator.onLine)return;
+  const delay=s.retryAt?Math.max(500,s.retryAt-Date.now()):ms;
+  pendingTimer=setTimeout(async()=>{
+   if(!auto()||stopped||prefs().hold||document.hidden||foreign||running||!navigator.onLine)return;
+   if(idle()&&connected()&&!driveBusy&&!busy&&!UC.isBusy()&&!PT.isBusy())await run('auto');
+   else{paint();pendingTimer=setTimeout(()=>schedule(500),5000)}
+  },delay)
  }
- function interrupt(){activeController?.abort();clearTimeout(pendingTimer)}
- document.addEventListener('visibilitychange',()=>document.hidden?interrupt():schedule(4500));
- window.addEventListener('pagehide',interrupt);window.addEventListener('pageshow',()=>schedule(6000));
- window.addEventListener('online',()=>schedule(5000));
- window.addEventListener('storage',e=>{if(e.key===pref||e.key===KEY){interrupt();stopped=true;message='別タブの変更を検出。開き直してください。';paint()}});
+ function interrupt(reason='manual'){
+  if(activeController&&!activeController.signal.aborted){pendingCause=reason;activeController.abort()}
+  clearTimeout(pendingTimer)
+ }
+ function resume(){paint();schedule(3500)}
+ document.addEventListener('visibilitychange',()=>document.hidden?interrupt('hidden'):resume());
+ window.addEventListener('pagehide',()=>interrupt('hidden'));window.addEventListener('pageshow',resume);
+ window.addEventListener('offline',()=>{interrupt('offline');paint()});window.addEventListener('online',resume);
+ window.addEventListener('storage',e=>{if(!e.key||e.key===pref||e.key===KEY){foreign=true;interrupt('foreign');stopped=true;message='別タブの変更を検出。開き直してください。';paint()}});
+ function retryTests(){
+  assert(delays.every((n,i)=>retryDelay(true,'network',i)===n)&&retryDelay(true,'network',3)===0);
+  assert(retryDelay(true,'hidden',0)>0&&retryDelay(true,'timeout',0)>0&&retryDelay(true,'offline',0)>0)
+ }
+ function stopTests(){
+  for(const cause of ['manual','foreign','conflict','signature','pending','401','403'])assert(!retryDelay(true,cause,0));
+  assert(!retryDelay(false,'network',0)&&!retryDelay(false,'hidden',0));
+  assert(transient(503)&&transient(429)&&!transient(401)&&!transient(403)&&!transient(404))
+ }
  function panel29(){
   const controls=actions(button('鍵を準備・確認',()=>run('key'),'primary'),button('',()=>run('manual'),'primary'),button('',()=>{
-   if(auto()){set({auto:false});interrupt();message='自動同期を停止しました。'}
+   if(auto()){set({auto:false,retryAt:0,retries:0});interrupt();message='自動同期を停止しました。'}
    else if(connected()&&!old()&&confirm('この端末で、認証中かつ画面表示中に設定を暗号化して自動同期しますか？')){set({auto:true});schedule(3500);message='自動同期を有効にしました。'}
    else message='自動同期はOFFです。認証と旧同期OFFを確認してください。';
    paint()
   }),button('暗号化同期を休止',()=>{
-   if(confirm('この端末の暗号化同期を休止します。旧同期は自動で再開しません。')){interrupt();set({active:false,auto:false,last:null});message='休止中。ほかの端末でも休止を確認してから旧方式へ戻してください。';paint();render()}
+   if(confirm('この端末の暗号化同期を休止します。旧同期は自動で再開しません。')){interrupt();set({active:false,auto:false,last:null,retries:0,retryAt:0,generation:null});message='休止中。ほかの端末でも休止を確認してから旧方式へ戻してください。';paint();render()}
   }));
   [...controls.children].forEach((b,i)=>b.id=['key29','run29','auto29','off29'][i]);
   const status=el('p','','muted'),info=el('p');status.id='state29';info.id='info29';info.setAttribute('role','status');
-  const guide=el('details');guide.append(el('summary','初回の手順・止まったとき'),el('p','３台の設定JSONを非公開で退避し、旧自動同期をすべてOFFにします。各端末でGoogle認証後に鍵を準備。最初はPCから確認し、承認後に１回送信。iPhone・iPadは内容を比較してから参加。自動同期は各端末で選択します。'),el('p','設定が異なる場合、初回はPC側の内容を採用するかキャンセル。２回目以降の競合は双方を残して停止します。通信断後は「今すぐ照合・同期」で確認。端末入れ替え時は安全のため同期を止めます。旧Driveファイルと更新時の別途バックアップは暗号化の対象外です。'));
+  const guide=el('details');guide.append(el('summary','初回の手順・止まったとき'),el('p','３台の設定JSONを非公開で退避し、旧自動同期をすべてOFFにします。各端末でGoogle認証後に鍵を準備。最初はPCから確認し、承認後に１回送信。iPhone・iPadは内容を比較してから参加。自動同期は各端末で選択します。'),el('p','設定が異なる場合、初回はPC側の内容を採用するかキャンセル。２回目以降の競合は双方を残して停止します。自動同期中の画面中断や一時的な通信断は、復帰後に最大３回再照合します。結果不明の記録は再送せず読み直します。要確認の表示が残る場合は「今すぐ照合・同期」で確認。端末入れ替え時は安全のため同期を止めます。旧Driveファイルと更新時の別途バックアップは暗号化の対象外です。'));
   queueMicrotask(paint);
-  return panel(el('small','PERSONAL SYNC　/　v2.9'),el('h3','３台の暗号化同期'),status,info,controls,guide)
+  return panel(el('small','PERSONAL SYNC　/　v2.9.1'),el('h3','３台の暗号化同期'),status,info,controls,guide)
  }
  async function run(mode){
   if(busy||running){toast('処理中です。少しお待ちください。');return}
   const bg=mode==='auto',checking=mode==='key';
-  running=true;busy=true;stopped=!!prefs().hold;message='端末登録を確認しています…';paint();
+  clearTimeout(pendingTimer);
+  const startPrefs=prefs(),tries=Number(startPrefs.retries||0);
+  if(bg&&(!auto()||stopped||startPrefs.hold||foreign||document.hidden))return;
+  running=true;busy=true;stopped=!!startPrefs.hold;pendingCause='';step('登録確認中','端末登録と承認履歴を確認しています…');
   const ac=new AbortController();activeController=ac;
-  const timer=setTimeout(()=>ac.abort(),90000);
-  let changed=false;
+  const timer=setTimeout(()=>interrupt('timeout'),90000);
+  let changed=false,snapshot;
   try{
    assert(location.origin==='https://cadagaja-max.github.io'&&location.pathname.startsWith('/personal-os/')&&top===self,'公開版の母艦で操作してください。');
    assert(connected(),'下のGoogle認証を済ませてください。');
    assert(!old()&&!DC.inspect().meta.enabled&&!prefs().broken,'先に旧自動同期をOFFにしてください。');
    assert(!bg||auto());
-   let snapshot=pinState();
+   snapshot=pinState();
    function guard(){
     assert(!ac.signal.aborted&&idle()&&connected()&&(!bg?page==='DATA':auto())&&!driveBusy&&!UC.isBusy()&&!PT.isBusy()&&!old()&&pinState().every((v,i)=>v===snapshot[i]),'中断しました。画面・設定・認証を確認後、再度照合してください。');
     DC.ready29()
    }
    function changePref(v){guard();set(v);snapshot=pinState()}
-   guard();if(!checking&&active())changePref({hold:true});assert(navigator.locks,'ブラウザが排他処理に対応していません。');
+   guard();if(!checking&&active())changePref({hold:true,retryAt:0});assert(navigator.locks,'ブラウザが排他処理に対応していません。');
    await navigator.locks.request(marker,{ifAvailable:true},async lock=>{
     assert(lock,'別タブの処理が完了してから確認してください。');
     const db=await storage(),d=transport(guard,ac.signal);
@@ -616,13 +657,13 @@ const vault=(()=>{
      const verifyGroup=async()=>{const again=await ledger(d,owner,local);assert(again.head===group,fail);guard()};
      async function write(job,retry){
       const {id,type,body}=job;
-      let found=await d.read(id,folder,type);
+      let found=await d.read(id,folder,type,body);
       if(!found){
        if(retry){
         assert(!bg,'送信結果の確認待ちです。手動で照合してください。');
         guard();assert(confirm('前回の送信を確認できません。同じIDで同じ暗号化記録だけを再送しますか？'),'再送を保留しました。')
        }
-       await verifyGroup();guard();await d.put({id,parent:folder,type,body});found=await d.read(id,folder,type)
+       await verifyGroup();guard();await d.put({id,parent:folder,type,body});found=await d.read(id,folder,type,body)
       }
       assert(found,fail);
       if(canonical(found)!==canonical(body)){
@@ -631,6 +672,7 @@ const vault=(()=>{
        await save({out:null});throw Error('他端末の変更が先に届きました。もう一度照合してください。')
       }
      }
+     step('鍵の照合中','３台分の署名と暗号鍵を確認しています…');
      const pendingKey=!!local.transfer;
      if(!local.transfer){
       assert(!g.rows.some(x=>x.name==='key29.json'&&x.shared),fail);
@@ -640,7 +682,7 @@ const vault=(()=>{
       guard();assert(confirm(role+' の暗号化用の公開鍵と署名を非共有Driveに登録します。設定はまだ送信しません。'),'準備を中止しました。');
       await save({transfer:{...k,group},out:{type:'key29',id,body:await sign(local,data)}})
      }
-     if(local.out?.type==='key29'){await write(local.out,pendingKey);await save({out:null})}
+     if(local.out?.type==='key29'){assert(!bg,'端末の鍵の準備を手動で確認してください。');await write(local.out,pendingKey);await save({out:null})}
      const rows=(await d.list(folder)).filter(x=>x.name==='key29.json');
      const receivers={};let first='';
      for(const row of rows){
@@ -660,12 +702,13 @@ const vault=(()=>{
      const here=checked(JSON.parse(snapshot[1]));
      assert(canonical(here)===canonical(checked(state)),fail);
      if(local.out){
+      step('送信結果の確認中','前回の記録を同じIDで読み直しています…');
       assert(local.out.type==='vault29',fail);
       const localCopy=await open(local,senders,group,local.out.body);
       if(!equal(localCopy,here)&&!await d.read(local.out.id,folder,'vault29'))throw Error('送信待ちと端末の設定が異なります。再送せず設定を退避してください。');
       await write(local.out,true)
      }
-     message='暗号化した世代を照合中…';paint();
+     step('履歴の照合中','暗号化した履歴と端末設定を比較しています…');
      const index=await d.vaultList(folder),seen=local.history||[];
      const byId=new Map(index.map(x=>[x.id,x]));
      const verified=[];
@@ -688,7 +731,7 @@ const vault=(()=>{
       await open(local,senders,group,entry);
       prev=await digest(entry);history.push({id:next,version:item.version,hash:prev});latest=entry;next=h.next
      }
-     assert(!await d.read(next,folder,'vault29'),'Driveの一覧反映待ちです。少し待って再照合してください。');
+     if(await d.read(next,folder,'vault29'))throw new Temporary('index');
      if(local.out){const expect=await digest(local.out.body);assert(history.some(x=>x.id===local.out.id&&x.hash===expect),fail)}
      const remote=latest?await open(local,senders,group,latest):null;
      let target=here;
@@ -715,12 +758,12 @@ const vault=(()=>{
       const body=await seal(local,receivers,h,target);
       assert(equal(await open(local,senders,group,body),target),fail);
       const out={id:next,type:'vault29',body};
-      await save({out});await write(out,false);
+      step('送信中','第'+h.seq+'世代を暗号化して送信します…');await save({out});await write(out,false);
       const list=await d.vaultList(folder),written=list.find(x=>x.id===next);
-      assert(written&&list.length===history.length+1,'書き込みの反映待ちです。再照合してください。');
+      if(!written)throw new Temporary('index');assert(list.length===history.length+1,'別の変更があります。手動で再照合してください。');
       history.push({id:next,version:written.version,hash:await digest(body)});latest=body
      }
-     await verifyGroup();guard();
+     step('最終確認中','承認状況と第'+history.length+'世代の保存結果を確認しています…');await verifyGroup();guard();
      const finalList=await d.vaultList(folder);
      assert(finalList.length===history.length&&history.every(x=>finalList.some(f=>f.id===x.id&&f.version===x.version)),'照合中に別の変更が届きました。端末を変えずに停止しました。再照合してください。');
      guard();
@@ -728,13 +771,26 @@ const vault=(()=>{
       DC.install29(target);snapshot=pinState();changed=true
      }
      await save({history,base29:latest,out:null});
-     changePref({last:Date.now(),hold:false});stopped=false;message='暗号化同期済み · 第'+history.length+'世代 · '+target.apps.length+'アプリ'
+     changePref({last:Date.now(),generation:history.length,hold:false,retries:0,retryAt:0});stopped=false;message='暗号化同期済み · 第'+history.length+'世代 · '+target.apps.length+'アプリ'
     }finally{db.close()}
    })
   }catch(e){
+   const kind=e instanceof Temporary?e.kind:(ac.signal.aborted&&e.constructor===Error&&e.message.startsWith('中断しました。画面')||e.name==='AbortError')?pendingCause:'';
+   const delay=retryDelay(bg,kind,tries);
    stopped=true;
-   message=ac.signal.aborted?'中断しました。端末の設定を保持しています。手動で再照合してください。':
-    e.constructor===Error&&/[ぁ-龠]/.test(e.message)?e.message:'通信または署名を確認できません。再送せず手動で照合してください。'
+   if(delay&&!foreign&&snapshot&&startPrefs.last){
+    try{
+     const current=pinState();
+     if(auto()&&!old()&&current.every((v,i)=>v===snapshot[i])){
+      set({hold:false,retryAt:Date.now()+delay,retries:tries+1});
+      stopped=false
+     }
+    }catch{stopped=true}
+   }
+   message=!stopped?'再照合待ちです。':foreign?'別タブの変更を検出。開き直してください。':
+    kind&&tries>=delays.length?'再照合の上限です。通信を確認し「今すぐ照合・同期」を押してください。':
+    ac.signal.aborted?'中断しました。設定を保持しています。手動で再照合してください。':
+    e instanceof Temporary?e.message:e.constructor===Error&&/[ぁ-龠]/.test(e.message)?e.message:'通信または署名を確認できません。再送せず手動で照合してください。'
   }finally{
    clearTimeout(timer);activeController=null;busy=false;running=false;
    if(changed)render();paint();schedule()
@@ -754,7 +810,7 @@ const vault=(()=>{
   assert(merge(a,b,c).apps.at(-1).favorite===c.apps[0].favorite);
   b.theme='light';c.theme='system';let halt=false;try{merge(a,b,c)}catch(e){halt=e.message.startsWith(pause)}assert(halt)
  }
- return {active,auto,panel29,schedule,test,testMerge,running:()=>running}
+ return {active,auto,panel29,schedule,test,testMerge,retryTests,stopTests,running:()=>running}
 })();
 
  return {screen,tests,vault}
@@ -765,7 +821,7 @@ function panelView(stable){
  const result=el('p','未確認 · 新しい同期は停止中','muted');result.setAttribute('role','status');result.id='proof28';
  const local=button('この端末の設定を検査',()=>run(false),'primary'),group=button('旧検証グループを照合',()=>run(true));
  local.id='check28';group.id='group28';group.disabled=true;
- const box=panel(el('small','PERSONAL SYNC　/　v2.9'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
+ const box=panel(el('small','PERSONAL SYNC　/　v2.9.1'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
  let passed='';
  const stop=()=>{passed='';group.disabled=true;result.textContent='中断しました。画面を開いたまま再検査してください。'};
  async function run(remote){
@@ -806,5 +862,5 @@ function panelView(stable){
  }
  return box
 }
-return {vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'2.9',panelView,selftest,simulate}
+return {vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'2.9.1',panelView,selftest,simulate}
 })();
