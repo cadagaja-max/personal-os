@@ -23,3 +23,31 @@ input[type=color]{height:44px;padding:5px;cursor:pointer} .design-right>.actions
 button:not(:disabled):active{transform:translateY(1px);filter:brightness(.86)}
 
 button:not(:disabled):active{transform:scale(.97);filter:brightness(.85)}button:disabled{opacity:.48;cursor:not-allowed}
+
+/* v2.4 management center; same theme, navigation and registry. */
+.manage-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.manage-stats .stat{min-width:0;margin:0;text-align:left;padding:10px 12px}.manage-stats small{display:block;overflow-wrap:anywhere;font-size:11px}.manage-app-title{display:flex;gap:12px;align-items:center;min-width:0}.manage-app-title .appicon{flex:0 0 42px;width:42px;height:42px;margin:0;font-size:20px}.manage-app-name{flex:1;min-width:0;overflow-wrap:anywhere}.manage-app-name h3{margin:0}.manage-app-title .manage-badge{max-width:42%;white-space:normal;text-align:center}.manage-meta,.manage-flags{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;color:var(--muted);font-size:13px}.manage-meta span{border:1px solid var(--line);border-radius:8px;padding:5px 9px;overflow-wrap:anywhere}.manage-badge{display:inline-flex;align-items:center;padding:4px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}.manage-badge.good{color:#6fd4a0}.manage-badge.warn,.manage-warning{color:#f4bd7c}body.light .manage-badge.good{color:#15683b}body.light .manage-badge.warn,body.light .manage-warning{color:#9c4700}.manage-details{margin-top:12px;border-top:1px solid var(--line)}.manage-details summary{font-weight:600;color:var(--accent)}.manage-section{border-top:1px solid var(--line);padding-top:12px;margin-top:10px;min-width:0;overflow-wrap:anywhere}.manage-section h4{margin:0 0 8px;font-size:14px}.manage-section p{margin:5px 0 9px}.manage-note{white-space:pre-wrap}.manage-list{display:grid;gap:10px}.manage-list .panel{margin:0;min-width:0}.manage-list .actions{flex-wrap:wrap}.manage-list .actions button{flex:none;max-width:100%}@media(min-width:740px){.manage-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.manage-list{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}@media(max-width:420px){.manage-list .actions button{font-size:12px;padding:8px 10px}}
+
+#automationHistory,#automationHistory>.record{scroll-margin-top:110px}
+.manage-version-check{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-block:1px solid var(--line);padding:6px 0;margin:8px 0}.manage-version-check small{flex:1;min-width:130px;overflow-wrap:anywhere}.manage-version-check button{font-size:12px}.manage-task{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.manage-task>div{flex:1;min-width:0;overflow-wrap:anywhere}.manage-task button{flex:none;font-size:12px}
+
+/* v2.4 · contextual help and guided workflows */
+#askMomo{margin-left:auto;border-radius:50%;padding:0;width:44px;flex:0 0 44px;color:var(--accent);font-size:18px;font-weight:750}
+#helpDialog textarea{margin-top:12px;line-height:1.55}
+.work-guide{border-left:3px solid var(--accent)}
+.work-guide>small{font-weight:700;color:var(--accent)}
+.work-guide>p{font-size:16px;font-weight:600;margin-bottom:10px}
+.work-route{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:10px 0}
+.work-route button{padding:4px 1px;font-size:12px;white-space:normal}
+.work-route [aria-current]{background:var(--bg);border-color:var(--accent);color:var(--accent)}
+[id^=way-]{scroll-margin-top:calc(100px + env(safe-area-inset-top))}
+.work-board{margin-top:12px;border-top:1px solid var(--line)}
+.work-board summary,.work-template summary{font-weight:650;color:var(--accent);min-height:44px}
+.work-item{display:flex;gap:10px;justify-content:space-between;align-items:center;overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding:10px 0}
+.work-item button{flex:none}
+.work-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.work-choices label:has(input[type=checkbox]){margin:0;font-size:13px;padding:8px;gap:7px}
+@media(max-width:520px){.brand{min-width:0;gap:6px}.brand b{font-size:13px;letter-spacing:1px}.brand small{letter-spacing:0;font-size:8px}.brand img{width:32px;height:32px}.mode{padding:6px 8px;font-size:10px}.work-route button{font-size:11px}}
+@media(max-width:360px){.brand small{font-size:7px}.brand b{font-size:11px}.work-choices{grid-template-columns:1fr}}
+.pt-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:11px 0;font-size:.94rem}.pt-row strong{flex:none}.pt-ok{color:#6ee7bc}.pt-fail{color:#ffb1a8}body.light .pt-ok{color:#086149}body.light .pt-fail{color:#aa241b}.pt-list p{font-size:.93rem;margin:.55rem 0}.pt-list{margin:12px 0}main[data-page="TEST"] summary{cursor:pointer;padding:10px 0}main[data-page="TEST"] details+details{border-top:1px solid var(--line)}#ptStart{width:100%;min-height:48px}
+.device-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.device-grid>div{padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}.device-grid strong,.device-grid small{display:block;overflow-wrap:anywhere}.device-grid small{font-size:12px;color:var(--muted)}.device-grid strong{font-size:.92rem;margin-top:3px}.device-desk details{border-block:1px solid var(--line);margin:12px 0;padding:10px 0}.device-desk summary{padding:7px 0;color:var(--accent);cursor:pointer;font-weight:700}.device-desk button,.work-guide button{min-height:44px}.device-desk .actions{margin:10px 0}.zip-drop.is-over{outline:2px dashed var(--accent);outline-offset:-5px}.device-desk{scroll-margin-top:110px}.device-desk p{overflow-wrap:anywhere}#way-git input[type=password]{font-size:16px}#way-zip strong{overflow-wrap:anywhere}#way-zip input{max-width:100%}
+@media(max-width:550px){.device-grid{gap:6px}.device-grid>div{padding:8px}.device-grid strong{font-size:.83rem}.device-desk .actions>button{flex:1 1 130px}#way-zip input{font-size:14px}.device-desk .ui-hint{font-size:13px}}
