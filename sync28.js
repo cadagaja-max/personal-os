@@ -199,12 +199,282 @@ async function inspectGroup(guard,signal){
  });
  return g.role
 }
+// Device enrolment only. No authority to read or send workspace contents.
+const Enrol=(()=>{
+ const mobile=['iPhone','iPad'],marker='personal-os-devices-281',name='PERSONAL-OS-Devices',mismatch='端末の記録が一致しません。登録を止め、PCで確認してください。';
+ const algo={name:'ECDSA',namedCurve:'P-256'},sig={name:'ECDSA',hash:'SHA-256'};
+ const bytes=x=>utf8.encode(canonical(x)),digest=x=>sha(canonical(x));
+ async function keys(){
+  const k=await subtle.generateKey(algo,false,['sign','verify']);
+  return {priv:k.privateKey,pub:b64(new Uint8Array(await subtle.exportKey('raw',k.publicKey)))}
+ }
+ async function sign(k,data){return {data,proof:b64(new Uint8Array(await subtle.sign(sig,k.priv,bytes(data))))}}
+ async function trusted(pub,x){
+  const key=await subtle.importKey('raw',un(pub),algo,false,['verify']);
+  assert(await subtle.verify(sig,key,un(x.proof),bytes(x.data)),mismatch);
+  return x.data
+ }
+ const pin=async x=>(await digest(x)).slice(0,12);
+ const pretty=x=>x.match(/.{1,4}/g).join('-');
+ const clean=x=>x.toLowerCase().replace(/[\s-]/g,'');
+ async function storage(){
+  const db=await new Promise((yes,no)=>{
+   const r=indexedDB.open(marker,1);
+   r.onupgradeneeded=()=>r.result.createObjectStore('local');
+   r.onsuccess=()=>yes(r.result);r.onblocked=r.onerror=()=>no(Error('端末保存を開けません。別タブを閉じて再試行してください。'))
+  });
+  function tx(mode,fn){return new Promise((yes,no)=>{
+   const t=db.transaction('local',mode),r=fn(t.objectStore('local'));
+   t.oncomplete=()=>yes(r.result);t.onabort=()=>no(Error('端末に保存できません。空き容量を確認してください。'))
+  })}
+  return {load:()=>tx('readonly',s=>s.get('this')),save:v=>tx('readwrite',s=>s.put(v,'this')),close:()=>db.close()}
+ }
+ const fileName=t=>t+'.json';
+ function transport(guard,signal){
+  const fields='id,name,mimeType,parents,ownedByMe,shared,trashed,appProperties,version,size';
+  async function call(path,options={}){
+   guard();
+   const r=await fetch(base+path,{cache:'no-store',redirect:'error',...options,signal,headers:{...options.headers,Authorization:'Bearer '+token}});
+   guard();
+   if(r.status===404&&options.method!=='POST')return null;
+   assert(r.ok,r.status===401?'認証切れです。再認証後に登録状況を確認してください。':'Driveの応答を確認できません。再送せず登録状況を確認してください。');
+   const out=await r.json();guard();return out
+  }
+  function check(x,parent,type){
+   assert(x&&validId(x.id)&&x.ownedByMe===true&&x.shared===false&&x.trashed===false&&x.appProperties?.posDevice===marker&&
+    (parent?x.mimeType==='application/json'&&x.name===fileName(type)&&x.parents?.length===1&&x.parents[0]===parent&&Number(x.size)<=16384:
+     x.name===name&&x.mimeType===folderType),mismatch)
+  }
+  async function list(parent){
+   const q="trashed=false and appProperties has { key='posDevice' and value='"+marker+"' } and "+(parent?"'"+parent+"' in parents":"mimeType='"+folderType+"'");
+   const v=await call(api+'?spaces=drive&pageSize=100&fields=nextPageToken,incompleteSearch,files('+fields+')&q='+encodeURIComponent(q));
+   assert(v&&!v.nextPageToken&&!v.incompleteSearch&&Array.isArray(v.files)&&v.files.length<99,'登録履歴の一覧が不完全です。操作を止めてください。');
+   return v.files
+  }
+  async function read(id,parent,type){
+   assert(validId(id));
+   const path=api+'/'+id,meta=()=>call(path+'?fields='+fields),first=await meta();
+   if(!first)return null;
+   check(first,parent,type);assert(first.id===id,mismatch);
+   if(!parent)return true;
+   const body=await call(path+'?alt=media'),end=await meta();
+   check(end,parent,type);assert(body&&end.id===id&&first.version&&first.version===end.version,mismatch);return body
+  }
+  async function put({id,parent,type,body}){
+   const meta={id,name:parent?fileName(type):name,mimeType:parent?'application/json':folderType,appProperties:{posDevice:marker}};
+   if(parent){
+    assert(await read(parent),mismatch);meta.parents=[parent];
+    const boundary='pos'+hex(rand());
+    const part=(v)=>'--'+boundary+'\r\nContent-Type: application/json; charset=utf-8\r\n\r\n'+JSON.stringify(v)+'\r\n';
+    await call('/upload'+api+'?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body:part(meta)+part(body)+'--'+boundary+'--\r\n'})
+   }else await call(api+'?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(meta)})
+  }
+  async function id(){const x=(await call(api+'/generateIds?count=1&space=drive&type=files')).ids[0];assert(validId(x));return x}
+  async function owner(){const v=(await call('/drive/v3/about?fields=user(permissionId)')).user;assert(v?.permissionId);return sha(marker+'|'+v.permissionId)}
+  return {owner,id,list,read,put,check}
+ }
+ async function ledger(d,owner,local){
+  const roots=await d.list('');
+  if(!roots.length){assert(!local,mismatch);return null}
+  assert(roots.length===1,'登録先が複数あります。作成を止めてください。');
+  d.check(roots[0],'');
+  const folder=roots[0].id;
+  assert(!local||local.folder===folder,mismatch);
+  const rows=await d.list(folder);
+  const starts=rows.filter(r=>r.name==='start.json');
+  assert(starts.length===1,'PCで登録準備を完了してから再確認してください。');
+  const start=await d.read(starts[0].id,folder,'start');
+  const h=await trusted(start.data.pub,start);
+  assert(h.kind===marker&&h.folder===folder&&h.owner===owner&&h.id===starts[0].id&&validId(h.next),mismatch);
+  const anchor=await digest(start);
+  assert(!local||local.anchor===anchor,mismatch);
+  const events=rows.filter(x=>x.name==='approval.json'),slots={},history=[anchor],used=new Set();
+  let next=h.next;
+  for(let i=0;i<events.length;i++){
+   assert(events.some(x=>x.id===next),mismatch);
+   const entry=await d.read(next,folder,'approval'),a=await trusted(h.pub,entry);
+   assert(a.anchor===anchor&&a.previous===history.at(-1)&&a.id===next&&mobile.includes(a.role)&&validId(a.next)&&!used.has(a.request)&&a.pub,mismatch);
+   slots[a.role]=a;used.add(a.request);history.push(await digest(entry));next=a.next
+  }
+  assert(!await d.read(next,folder,'approval'),'登録一覧の反映待ちです。少し待って再確認してください。');
+  assert(!local?.last||history.includes(local.last),'以前の承認履歴が不足しています。操作を停止しました。');
+  return {anchor,folder,admin:h.pub,next,head:history.at(-1),slots,rows,used}
+ }
+ async function requestFor(d,g,id){
+  const box=await d.read(id,g.folder,'request');
+  assert(box,mismatch);
+  const r=await trusted(box.data.pub,box);
+  assert(r.anchor===g.anchor&&mobile.includes(r.role)&&r.id===id&&!g.used.has(id)&&r.prior===(g.slots[r.role]?.id||''),mismatch);
+  return box
+ }
+ async function identity(local,g){
+  if(!local)return '未登録';
+  const challenge={anchor:g.anchor,n:hex(rand())};
+  await trusted(local.pub,await sign(local,challenge));
+  if(local.role==='PC'){assert(local.pub===g.admin,mismatch);return '管理PC'}
+  const slot=g.slots[local.role];
+  if(slot?.request===local.req&&slot.pub===local.pub)return '承認済み';
+  if(g.used.has(local.req)||local.prior!==(slot?.id||''))return '入れ替え済み';
+  return '承認待ち'
+ }
+ async function tests(){
+  const pc=await keys(),phone=await keys(),a=await sign(pc,{role:'iPhone',n:1});
+  assert(!pc.priv.extractable&&(await trusted(pc.pub,a)).n===1);
+  let stopped=0;
+  try{await trusted(phone.pub,a)}catch{stopped++}
+  try{await trusted(pc.pub,{...a,data:{...a.data,n:2}})}catch{stopped++}
+  assert(stopped===2);
+  const local={...phone,role:'iPhone',req:'x'},g={anchor:'a',slots:{iPhone:{request:'x',pub:phone.pub}},used:new Set(['x'])};
+  assert(await identity(local,g)==='承認済み');g.slots.iPhone.request='y';assert(await identity(local,g)==='入れ替え済み')
+ }
+ function screen(stable){
+  const line=el('p','先にGoogle認証し、PCから登録を始めます。','muted'),area=el('div'),note=el('p','','muted');
+  line.id='deviceStatus';line.setAttribute('role','status');
+  const box=panel(el('small','PERSONAL SYNC　/　v2.8.1'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
+  const add=(id,label,fn)=>{const b=button(label,fn,'primary');b.id=id;area.append(actions(b));return b};
+  const refresh=()=>add('devices281','登録状況を確認',()=>run('read'));
+  const init=()=>add('pc281','このPCを管理端末にする',()=>run('create'));
+  refresh();
+  const manual=el('details');manual.append(el('summary','登録・機種変更の手順'),el('p','① 以前の検証に使ったPCでGoogle認証後、登録状況を確認し管理端末にします。② 同じアカウントでホーム画面の母艦を開き、登録状況を確認。グループ番号がPCと一致したら役割を選んで申請。③ PCで登録状況を確認し、手元の端末の照合番号を入力して承認。④ 端末で登録状況を確認します。照合番号は本人のPC以外に入力しないでください。'),el('p','機種変更は新しい端末で同じ役割を申請してPCで入れ替えます。旧端末のデータは消えません。PCの紛失・交換には未対応です。検証版の登録や従来の同期は変更されません。旧同期の制限には使えません。'));
+  box.append(manual);
+  function draw(g,local,status,number){
+   area.replaceChildren();refresh();
+   if(!g){line.textContent='管理端末の準備前です。';init();return}
+   line.textContent=(local&&local.role!=='PC'?local.role+' · ':'')+status;
+   const group=el('strong','グループ '+pretty(g.anchor.slice(0,12)));group.id='groupCode281';area.prepend(group);
+   if(!local||status==='入れ替え済み'){
+    area.append(el('p','管理PCとグループ番号が同じことを確認し、この端末を選んでください。'));
+    for(const role of mobile)if(!local||local.role===role)add('join'+role,role+(g.slots[role]?' の入れ替えを申請':' として申請'),()=>run('join',role,g.head))
+   }else if(status==='管理PC'){
+    for(const role of mobile){
+     const exists=!!g.slots[role];
+     area.append(el('h3',role+'　'+(exists?'承認済み':'未登録')));
+     const input=el('input');input.id='code'+role;input.placeholder='端末に表示された照合番号';input.setAttribute('aria-label',role+'の照合番号');input.autocomplete='off';input.maxLength=20;input.spellcheck=false;
+     area.append(input);
+     add('approve'+role,exists?role+' を入れ替える':role+' を承認',()=>run('approve',role,g.head,clean(input.value)))
+    }
+   }else if(status==='承認待ち'){
+    const code=el('h3','照合番号 '+pretty(number));code.id='pair281';area.append(code,el('p','管理PCで承認し、この画面で「登録状況を確認」を押してください。'))
+   }
+  }
+  async function run(op,role='',expected='',number=''){
+   if(busy)return;
+   if(location.origin!=='https://cadagaja-max.github.io'||!location.pathname.startsWith('/personal-os/')||top!==self){line.textContent='登録は公開後の母艦で行ってください。';return}
+   if(!connected()){line.textContent='下のGoogle認証を行い、登録状況を確認してください。';return}
+   if(op==='approve'&&!/^[a-f0-9]{12}$/.test(number)){line.textContent='照合番号12桁を入力してください。';return}
+   busy=true;area.inert=true;area.querySelectorAll('button').forEach(b=>b.disabled=true);line.textContent='登録記録を確認中…';note.textContent='';
+   const auth=token,controller=new AbortController(),cancel=()=>controller.abort(),timer=setTimeout(cancel,60000);
+   document.addEventListener('visibilitychange',cancel);window.addEventListener('pagehide',cancel);
+   function guard(){
+    stable();
+    assert(!controller.signal.aborted&&box.isConnected&&!document.hidden&&connected()&&token===auth,'中断しました。再接続し、登録状況を確認してください。')
+   }
+   try{
+    guard();assert(navigator.locks&&subtle,'通常ブラウザで開き直してください。');
+    await navigator.locks.request(marker,{ifAvailable:true},async lock=>{
+     assert(lock,'別タブで操作中です。完了後に確認してください。');
+     const db=await storage(),d=transport(guard,controller.signal);
+     try{
+      let local=await db.load();
+      const owner=await d.owner();assert(!local||local.owner===owner,'登録時と同じアカウントを選んでください。');
+      async function save(v){guard();await db.save(v);local=await db.load();assert(local?.pub===v.pub&&local?.anchor===v.anchor&&local?.pending?.length===v.pending?.length,'端末の登録保存を確認できません。操作を止めてください。')}
+      async function flush(fresh){
+       while(local.pending?.length){
+        const job=local.pending[0],{id,parent,type,body}=job;
+        let got=await d.read(id,parent,type);
+        if(!got){
+         if(!fresh){
+          if(op!=='retry'){
+           area.replaceChildren();refresh();add('retry281','同じ登録を再確認して続ける',()=>run('retry'));
+           line.textContent='未確定の登録があります。少し待って再確認してください。';return false
+          }
+          if(type==='approval'||type==='request'){
+           const latest=await ledger(d,owner,local);
+           assert(type==='request'?job.body.data.prior===(latest.slots[local.role]?.id||''):latest.head===job.head,'承認状態が変わりました。操作を中止してください。')
+          }
+          guard();
+          if(!confirm((job.label||'端末登録')+' を同じ記録番号で再試行しますか？'))throw Error('中止しました。登録状況を再確認してください。')
+         }
+         if(!parent)assert((await d.list('')).length===0,mismatch);
+         if(type==='start'){
+          const roots=await d.list('');
+          assert(roots.length===1&&roots[0].id===parent&&(await d.list(parent)).length===0,'登録先の反映待ちです。少し待ってから登録状況を確認してください。')
+         }
+         guard();await d.put(job);got=await d.read(id,parent,type)
+        }
+        assert(got&&canonical(got)===canonical(body),mismatch);
+        await save({...local,last:type==='approval'?await digest(body):local.last,pending:local.pending.slice(1)})
+       }
+       return true
+      }
+      if(local?.pending?.length){if(!await flush(false))return;op='read'}
+      let g=await ledger(d,owner,local);
+      if(op==='create'){
+       assert(!g&&!local,mismatch);
+       assert(await inspectGroup(guard,controller.signal)==='PC','以前の検証に使用した管理PCで操作してください。');
+       guard();assert(confirm('このブラウザを管理PCにしますか？ 非共有のDriveに端末登録用フォルダと署名済みの開始記録を作成します。'),'中止しました。');
+       const k=await keys(),folder=await d.id(),id=await d.id(),start=await sign(k,{kind:marker,owner,folder,id,next:await d.id(),pub:k.pub});
+       const anchor=await digest(start);
+       await save({...k,role:'PC',owner,folder,anchor,pending:[{id:folder,body:true},{id,parent:folder,type:'start',body:start}]})
+      }else if(op==='join'||op==='approve'){
+       assert(g&&g.head===expected&&mobile.includes(role),'登録状況が変わりました。もう一度確認してください。');
+       const {folder,anchor,head,slots}=g,prior=slots[role]?.id||'';
+       if(op==='join'){
+        assert(!local||(local.role===role&&await identity(local,g)==='入れ替え済み'),mismatch);
+        guard();assert(confirm('管理PCとグループ番号が一致していますか？ '+role+' として公開鍵を送って申請します。'),'中止しました。');
+        const k=await keys(),id=await d.id(),body=await sign(k,{anchor,role,id,pub:k.pub,prior});
+        await save({...k,owner,folder,anchor,role,req:id,prior,last:head,pending:[{id,parent:folder,type:'request',body,head,label:role+' の申請'}]})
+       }else{
+        assert(await identity(local,g)==='管理PC',mismatch);
+        const matches=[];
+        for(const x of g.rows.filter(x=>x.name==='request.json'&&!g.used.has(x.id))){
+         const item=await d.read(x.id,folder,'request');
+         if(item&&await pin(item)===number)matches.push(x.id)
+        }
+        assert(matches.length===1,'照合番号が一致しません。申請した端末を確認してください。');
+        const req=await requestFor(d,g,matches[0]);
+        assert(await pin(req)===number&&req.data.role===role,'端末の種類または照合番号が違います。');
+        const label=role+' '+pretty(number)+(prior?' に入れ替え、以前の端末を登録から外す':' を承認する');
+        guard();assert(confirm(label+' 操作です。本人の端末と番号が一致していますか？'),'中止しました。');
+        const id=g.next,body=await sign(local,{id,anchor,previous:head,next:await d.id(),role,request:req.data.id,pub:req.data.pub});
+        await save({...local,pending:[{id,parent:folder,type:'approval',body,head,label}]})
+       }
+      }
+      if(local?.pending?.length){
+       await flush(true);
+       g=await ledger(d,owner,local)
+      }
+      let stateName='未登録',code='';
+      if(local){
+       stateName=await identity(local,g);
+       if(stateName==='承認待ち'){
+        const req=await requestFor(d,g,local.req);assert(req.data.pub===local.pub&&req.data.role===local.role,mismatch);code=await pin(req)
+       }
+       await save({...local,last:g.head,checked:Date.now()})
+      }
+      guard();draw(g,local,stateName,code);note.textContent='照合完了　'+new Date().toLocaleString('ja-JP')+'　設定の送信なし'
+     }finally{db.close()}
+    })
+   }catch(e){
+    area.replaceChildren();refresh();
+    line.textContent='確認停止 · '+(controller.signal.aborted?'中断しました。':e.constructor===Error&&/[ぁ-龠]/.test(e.message)?e.message:'通信または保存を確認できません。');
+    note.textContent='登録状況を再確認してください。サイトデータは削除しないでください。'
+   }finally{
+    clearTimeout(timer);document.removeEventListener('visibilitychange',cancel);window.removeEventListener('pagehide',cancel);
+    busy=false;area.inert=false;area.querySelectorAll('button').forEach(b=>b.disabled=false)
+   }
+  }
+  return box
+ }
+ return {screen,tests}
+})();
+
 let busy=false;
 function panelView(stable){
  const result=el('p','未確認 · 新しい同期は停止中','muted');result.setAttribute('role','status');result.id='proof28';
- const local=button('この端末の設定を検査',()=>run(false),'primary'),group=button('検証グループを照合',()=>run(true));
+ const local=button('この端末の設定を検査',()=>run(false),'primary'),group=button('旧検証グループを照合',()=>run(true));
  local.id='check28';group.id='group28';group.disabled=true;
- const box=panel(el('small','PERSONAL SYNC　/　v2.8'),el('h3','暗号化同期の準備'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
+ const box=panel(el('small','PERSONAL SYNC　/　v2.8.1'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
  let passed='';
  const stop=()=>{passed='';group.disabled=true;result.textContent='中断しました。画面を開いたまま再検査してください。'};
  async function run(remote){
@@ -245,5 +515,5 @@ function panelView(stable){
  }
  return box
 }
-return {version:'2.8',panelView,selftest,simulate}
+return {deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'2.8.1',panelView,selftest,simulate}
 })();

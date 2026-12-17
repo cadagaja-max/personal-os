@@ -1,7 +1,7 @@
 'use strict';
 // Local diagnostics. Only synthetic records enter the test storage or report.
 const PT=(()=>{
- const key='personal-os:diagnostics:v2.8',build='2.8';
+ const key='personal-os:diagnostics:v2.8.1',build='2.8.1';
  const manual={
   basic:'PC・iPhone・iPadで起動し、表示版と登録内容を確認',
   ui:'変更画面を開き、縦横の表示、タップとPCのクリックを確認',
@@ -46,6 +46,7 @@ const PT=(()=>{
   ok(saved.pagesStatus===(offline?'配信未一致':'配信一致')&&saved.pagesCount===(offline?'0/1':'1/1'))
  }
  const tests=[
+ ['端末署名・誤承認の拒否・入れ替え','端末の登録を保留してください。',Sync28.deviceTests],
  ['暗号化・復号と不正データ拒否（12項目）','同期移行を保留してください。',async()=>ok(await Sync28.selftest()===12)],
  ['３端末の設定統合と競合停止','旧同期を維持してください。',Sync28.simulate],
  ['模擬配信の一致判定','更新を保留し、配信照合の処理を確認してください。',()=>delivery(false)],
