@@ -1,7 +1,7 @@
 'use strict';
 // Local diagnostics. Only synthetic records enter the test storage or report.
 const PT=(()=>{
- const key='personal-os:diagnostics:v3.1',build='3.1';
+ const key='personal-os:diagnostics:v3.2',build='3.2';
  const manual={
   basic:'PC・iPhone・iPadで起動し、表示版と登録内容を確認',
   ui:'変更画面を開き、縦横の表示、タップとPCのクリックを確認',
@@ -46,6 +46,7 @@ const PT=(()=>{
   ok(saved.pagesStatus===(offline?'配信未一致':'配信一致')&&saved.pagesCount===(offline?'0/1':'1/1'))
  }
  const tests=[
+ ['停止時の端末記録と世代差の判定','３台の版・世代・アプリ数を確認してください。',Sync28.vault.test32],
  ['停止状況の変化検出と確認間隔','手動で停止状況を確認してください。',Sync28.vault.test31],
  ['停止記録の再読込と検証エラー時の即時停止','送信せず停止状況を確認してください。',Sync28.vault.test297],
  ['一括停止の３台確認と別指示の拒否','更新を保留してください。',Sync28.vault.test296],
@@ -159,5 +160,11 @@ const PT=(()=>{
   };
   refresh()
  }
- return {screen,scope,checklist,isBusy:()=>running}
+ function afterUpdate32(){
+  try{
+   if(!AO.delivered32()||read().length||document.hidden||storageWarning||page!=='HOME')return;
+   mode='dev';go('TEST');if($('ptStart'))run()
+  }catch{toast('DEVのPERSONAL TESTで手動診断してください。')}
+ }
+ return {afterUpdate32,screen,scope,checklist,isBusy:()=>running}
 })();

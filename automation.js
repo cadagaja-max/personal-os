@@ -57,7 +57,7 @@ const AO=(()=>{
   if(busy||driveBusy||UC.legacyBusy())return;
   if(!confirm('このブラウザの公開・復旧テスト用ZIPを作ります。接続中のGitHubトークンと差分確認はリセットされます。この操作では公開しません。'))return;
   const original=pkg&&!dest.test?pkg.file:returnZip;
-  const v='3.1-test-'+uid().replace(/-/g,'').slice(0,12);
+  const v='3.2-test-'+uid().replace(/-/g,'').slice(0,12);
   const data={formatVersion:1,appId:'personal-os-drive-test',name:'PERSONAL OS TEST',repository:TEST,version:v};
   const file=new File([BC.zip({'app-info.json':JSON.stringify(data),'pos-device-test.txt':'PERSONAL OS / '+v})],'PERSONAL_OS_device_test.zip',{type:'application/zip'});
   run(async()=>{returnZip=original;await load(file)});
@@ -187,9 +187,9 @@ const AO=(()=>{
    return {section:'finish',row:same,text:'配信一致の記録があります。起動版と登録データを確認し、最後に同期を戻してください。'}
   }
   if(same&&['公開済み','公開復旧済み'].includes(same.publicStatus))return g;
-  if(!connected()||!driveReady)return {section:'drive',text:connected()?'「フォルダ確認」でバックアップ先を確認してください。':'Google認証後、フォルダを確認してください。'};
+  if(!connected()||!driveReady)return {section:'drive',text:connected()?'「フォルダ確認」でバックアップ先を確認してください。':'Google認証後に登録済みフォルダを検索します。未確認の場合は「フォルダ確認」を押してください。'};
   if(dest.id==='personal-os'&&v.active()&&(!v.safe296()&&(v.auto()||v.paused296()))&&!same?.publicStatus){
-   const left=v.waitingRoles30();
+   if(v.mismatch32())return {section:'maint',text:'３台の停止時の記録に差があります。更新を保留し、DATAで確認してください。'};const left=v.waitingRoles30();
    return {section:'maint',text:v.paused296()?(left.length?left.join('・')+' の停止確認待ちです。該当端末で母艦を開き、必要なら認証してください。停止指示の再送は不要です。':'同期の保留状態をDATAで確認してください。'):'同期中なら３台を一時停止。すでに停止した場合は「停止状況を確認」を押してください。'}
   }
   if(syncForUpdate().blocked)return {section:'device',text:'同期・端末保存の状態をDATAで確認してください。'};
@@ -264,6 +264,17 @@ const AO=(()=>{
   }
  }
  function screen(m){m.append(...head('UPDATE','一括更新 · 正式公開は本人の承認後に実行します。'),guidePanel(),desk(),Sync28.vault.panel296(),panel(el('h3','安全な一括更新'),el('p','公開用ZIPだけを選択。更新ZIP・現行ソース・母艦設定をDriveに保存し、候補ブランチを作成。候補作成時はmainを変更しません。正式公開は履歴から別途承認。正式公開対象はテスト専用・PERSONAL OS本体・MERU STATS。MERUは販売データの通常バックアップ照合が必須。候補も公開リポジトリから閲覧可能です。','muted'),actions(button('更新履歴へ移動',()=>scrollHistory()))));const inp=el('input');inp.type='file';inp.accept='.zip,application/zip';inp.disabled=busy;inp.onchange=()=>{const f=inp.files[0];if(f)importFile(f)};const p=panel(el('h3','01 更新ZIP'));if(pkg){inp.hidden=true;inp.style.display='none';const pick=button('別のZIPを選び直す',()=>inp.click());pick.disabled=busy;p.append(inp,actions(el('span','取り込み済み','tag'),pick))}else p.append(inp);if(pkg)p.append(el('strong',pkg.file.name),el('p',dest.name+' / v'+pkg.info.version+' / '+dest.repo+' / '+pkg.entries.length+'件','muted'));p.id='way-zip';p.append(el('small','PCはここにZIPをドロップできます。','ui-hint'));addDrop(p);const driveBox=driveControls();driveBox.id='way-drive';m.append(p,driveBox);const g=panel(el('h3','02 GitHub接続'),el('p',dest?dest.repo+' ／ '+(pat?'接続済み':'未接続'):'先にZIPを選択','muted'));const i=el('input');i.type='password';i.setAttribute('aria-label','リポジトリ専用トークン');i.spellcheck=false;i.autocapitalize='none';i.autocomplete='off';i.placeholder='対象リポジトリ専用トークン';i.disabled=busy||!dest||!!pat;const cb=button('GitHubに接続',()=>{const v=i.value.trim();i.value='';run(()=>connect(v))},'primary');cb.disabled=i.disabled;i.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();(g.querySelector('button.primary:enabled')||cb).click()}});const db=button('接続終了',()=>{pat='';clear();render()});db.disabled=busy||!pat;g.append(el('p',dest?'対象：'+dest.repo+' のみ。Contents: Read and write、Metadata: Read-only。期限30日目安。期限内はパスワード管理ツールから再利用できます。':'ZIPから対象を特定するまでトークン入力はできません。誤リポジトリへの接続を防止します。','ui-hint'),actions(link('PAT作成','https://github.com/settings/personal-access-tokens/new'),link('PAT管理','https://github.com/settings/personal-access-tokens')),i,actions(cb,db),el('small','認証トークンはメモリのみ。接続終了で破棄。対象以外の権限は付与しない。'));if(dest&&!pat){
+   if(navigator.clipboard?.readText){
+    const paste=button('トークンを貼り付け',async()=>{
+     const repo=dest.repo;paste.disabled=true;
+     try{
+      const v=(await navigator.clipboard.readText()).trim();
+      if(!i.isConnected||i.disabled||dest?.repo!==repo||busy||pat)return;
+      if(!/^github_pat_[a-zA-Z0-9_]+$/.test(v))return toast('専用トークンをコピーしてからお試しください。');
+      i.value=v;toast('貼り付けました。対象を確認して接続してください。')
+     }catch{toast('入力欄に直接貼り付けてください。')}finally{paste.disabled=false}
+    });paste.disabled=i.disabled;g.append(actions(paste))
+   }
    const both=button('接続して差分を確認',()=>{const v=i.value.trim();i.value='';run(async()=>{await connect(v);await inspect()})});
    both.disabled=busy||driveBusy||!connected()||!driveReady||!sameTarget()||history.some(r=>r.repo===dest.repo&&unresolved(r));
    g.append(actions(both),el('small','差分確認は読み取り専用。履歴の確認や再開は「GitHubに接続」を選択。','ui-hint'));
@@ -294,5 +305,8 @@ const AO=(()=>{
   });
   return {available:storageOK&&!managementIncomplete,rows};
  }
- return {testPaths:()=>plan?plan.changes.map(x=>x.path):null,screen,importFile,isBusy,target,diff,equalTree,files,blobSHA,managementHistory,openHistory,support};
+ return {hasZip32:()=>!!pkg&&!!dest&&!dest.test,delivered32:()=>{
+  const r=history.find(x=>x.appId==='personal-os'&&x.repo==='cadagaja-max/personal-os'&&x.publicStatus);
+  return !!(storageOK&&!managementIncomplete&&r&&PR.eligible(r)&&r.version===VERSION&&r.publicStatus==='公開済み'&&r.pagesStatus==='配信一致')
+ },testPaths:()=>plan?plan.changes.map(x=>x.path):null,screen,importFile,isBusy,target,diff,equalTree,files,blobSHA,managementHistory,openHistory,support};
 })();

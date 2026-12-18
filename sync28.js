@@ -358,7 +358,7 @@ const Enrol=(()=>{
  function screen(stable){
   const line=el('p','先にGoogle認証し、PCから登録を始めます。','muted'),area=el('div'),note=el('p','','muted');
   line.id='deviceStatus';line.setAttribute('role','status');
-  const box=panel(el('small','PERSONAL SYNC　/　v3.1'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
+  const box=panel(el('small','PERSONAL SYNC　/　v3.2'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
   const add=(id,label,fn)=>{const b=button(label,fn,'primary');b.id=id;area.append(actions(b));return b};
   const refresh=()=>add('devices281','登録状況を確認',()=>run('read'));
   const init=()=>add('pc281','このPCを管理端末にする',()=>run('create'));
@@ -496,7 +496,7 @@ const Enrol=(()=>{
   }
   return box
  }
- // PERSONAL OS v3.1. Dedicated signing identities authenticate separate ECDH keys.
+ // PERSONAL OS v3.2. Dedicated signing identities authenticate separate ECDH keys.
 // The only exported key bytes are the public points. A fresh data key is wrapped for every recipient.
 const vault=(()=>{
  const channel='personal-os-29',pref='personal-os:secure29',pause='競合を検出しました。自動反映を停止し、双方を保持しました。';
@@ -699,7 +699,7 @@ const vault=(()=>{
    if(!connected())label.textContent='Google認証が必要です。';
    else if(!navigator.onLine)label.textContent='通信の復帰を待っています。';
    else if(waiting)label.textContent='停止確認 '+r.ack.length+' / 3 · '+roles.filter(k=>!r.ack.includes(k)).join('・')+' 待ち · '+Math.max(0,Math.floor((now-start31)/1000))+'秒経過'+(running?' · 照合中':next31&&remaining297?' · 次の確認まで約'+sec(next31)+'秒':' · 停止状況を確認してください');
-   else if(r?.all)label.textContent='３台の停止を確認しました。更新後、３台の版と登録内容を確認して解除してください。';
+   else if(r?.all)label.textContent=r.mismatch?'更新保留 · 各端末の版と同期を確認してください。':'３台の停止を確認しました。更新後、３台の版と登録内容を確認して解除してください。';
    else label.textContent=mayProbe31(r)?'停止指示を短い間隔で確認中 · 残り約'+sec(fastEnd31)+'秒':'';
    if(!probe31&&now>=fastNext31&&mayProbe31(r)){fastNext31=now+6000;peek31(r)}
   }
@@ -729,6 +729,51 @@ const vault=(()=>{
   if(e.name==='QuotaExceededError')return '端末の空き容量を確認してください。';
   if(e instanceof Error&&/^[ぁ-龠３]/.test(e.message)&&e.message.length<125)return e.message;
   return '確認未完了。再送せず「停止状況を確認」を押してください。'
+ }
+ // The only new Drive field is a sealed, signed snapshot within an existing acknowledgement.
+ const meta32='pos-maint-info-32';
+ async function snapshot32(d,local,senders,group,folder,ack,guard){
+  const here=checked(JSON.parse(localStorage.getItem(KEY)));
+  assert(canonical(here)===canonical(checked(state))&&!storageWarning,'未保存の変更があります。設定を確認してください。');
+  const base=local.base29,last=local.history?.at(-1);
+  assert(base&&last&&await digest(base)===last.hash&&base.data.header.seq===local.history.length,issue296);
+  const previous=await open(local,senders,group,base);
+  const receivers={};let first='';
+  for(const row of (await d.list(folder)).filter(x=>x.name==='key29.json')){
+   const k=await d.read(row.id,folder,'key29'),a=k?.data;
+   assert(a&&roles.includes(a.role)&&!receivers[a.role]&&a.id===row.id&&a.channel===channel&&a.group===group,issue296);
+   await trusted(senders[a.role],k);receivers[a.role]=a.point;if(a.role==='PC')first=a.first
+  }
+  assert(validId(first)&&roles.every(k=>receivers[k])&&receivers[local.role]===local.transfer.point&&local.fingerprint===await digest([first,receivers]),issue296);
+  guard();
+  try{
+   const key=DC.safety(here);
+   assert(canonical(checked(JSON.parse(localStorage.getItem(key))))===canonical(here),issue296)
+  }catch{throw Error('端末内の設定退避を確認できません。JSONを書き出し、空き容量を確認してください。')}
+  guard();
+  const header={channel:meta32,group,role:local.role,id:ack.id,parent:ack.parent};
+  return seal(local,receivers,header,{version:VERSION,generation:local.history.length,apps:here.apps.length,saved:true,matched:equal(previous,here),base:last.hash})
+ }
+ function valid32(x){
+  return x&&x.saved===true&&typeof x.matched==='boolean'&&typeof x.version==='string'&&/^\d{1,4}(\.\d{1,4}){1,2}$/.test(x.version)&&Number.isSafeInteger(x.generation)&&x.generation>0&&Number.isSafeInteger(x.apps)&&x.apps>=0&&typeof x.base==='string'&&x.base.length>0
+ }
+ async function decode32(local,senders,group,a){
+  const data=await trusted(senders[a.role],a.info32),h=data.header;
+  assert(h.channel===meta32&&h.group===group&&h.role===a.role&&h.id===a.id&&h.parent===a.parent,issue296);
+  const secret=await decrypt(await derive(local.transfer.priv,data.ephemeral),[h,local.role],data.wrapped[local.role]);
+  try{
+   const x=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await decrypt(await aes(secret),h,data.payload)));
+   assert(valid32(x),issue296);return x
+  }finally{secret.fill(0)}
+ }
+ function mismatch32(info){
+  const a=Object.values(info);
+  return a.some(x=>!x.matched||x.base!==a[0].base||x.generation!==a[0].generation||x.apps!==a[0].apps||x.version!==a[0].version)
+ }
+ function test32(){
+  const x={version:VERSION,generation:2,apps:8,matched:true,saved:true,base:'a'};
+  assert(valid32(x)&&!valid32({...x,apps:-1})&&!valid32({...x,saved:false})&&!mismatch32({PC:x,iPhone:x,iPad:x}));
+  for(const patch of [{version:'0.1'},{generation:1},{apps:0},{matched:false},{base:'b'}])assert(mismatch32({PC:x,iPad:{...x,...patch}}))
  }
  async function control296(d,local,senders,group,folder,guard,mode,allowAck){
   const ns='personal-os:maintenance:'+group,fields='id,name,mimeType,parents,ownedByMe,shared,trashed,appProperties,version,size';
@@ -762,7 +807,9 @@ const vault=(()=>{
     cache296.set(key,{version:x.version,data:v,hash});rows.push(v)
    }
    if(rows.some(v=>v.parent&&!ids.has(v.parent)))throw new Temporary('index');
-   guard();return {count:items.length,query:q,index:items.length<=1000?index31(items):null,...summary296(rows)}
+   const summary=summary296(rows),info={};
+   if(summary.open.length===1)for(const a of rows)if(a.kind==='ack'&&a.parent===summary.open[0].id&&a.info32)info[a.role]=await decode32(local,senders,group,a);
+   guard();return {info,mismatch:mismatch32(info),count:items.length,query:q,index:items.length<=1000?index31(items):null,...summary}
   }
   const scan=()=>retryRead297(inspectIndex,guard);
   const pendingKey=ns+':pending';
@@ -827,7 +874,9 @@ const vault=(()=>{
   if(mode!=='gate'&&mode!=='watch'&&allowAck&&s.open.length){
    let wrote=false;
    for(const x of s.open)if(!x.acks.includes(role)){
-    await post({kind:'ack',parent:x.id,id:x.slots[roles.indexOf(role)]});wrote=true
+    const ack={kind:'ack',parent:x.id,id:x.slots[roles.indexOf(role)]};
+    ack.info32=await snapshot32(d,local,senders,group,folder,ack,guard);
+    guard();await post(ack);wrote=true
    }
    if(wrote)s=await scan()
   }
@@ -836,13 +885,25 @@ const vault=(()=>{
  }
  const current296=()=>connected()&&report296?.session===expires&&report296;
  const paused296=()=>!!current296()?.open?.length;
- const safe296=()=>!!current296()?.all&&!foreign&&!prefs().hold&&!stopped;
+ const safe296=()=>!!current296()?.all&&!report296.mismatch&&!foreign&&!prefs().hold&&!stopped;
  function draw296(){
   const n=$('status296');if(!n)return;
   const r=current296(),held=paused296();
   n.textContent=notice296||(!r?'停止状況は未確認です。':(held?(r.all?'全３台の停止を確認':'停止確認 '+r.ack.length+' / 3'):'停止指示なし')+' · '+new Date(r.at).toLocaleTimeString('ja-JP'));
   if(held&&!r.all&&!notice296)n.textContent+=remaining297?' · 自動確認中':' · 「停止状況を確認」で再開';
   $('peers296').textContent=held?roles.map(k=>k+(k===r.role?'（この端末）':'')+' '+(r.ack.includes(k)?'停止済み':'確認待ち')).join('　／　'):'';
+  const table=$('snap32');
+  if(table){
+   table.hidden=!held;table.replaceChildren();
+   if(held){
+    table.append(el('small','停止時の記録 · 現在の状態は各端末で確認','ui-hint'));
+    for(const k of roles){
+     const x=r.info[k];
+     table.append(el('div',k+'　'+(x?'v'+x.version+' · 第'+x.generation+'世代 · '+x.apps+'アプリ · 端末内退避済み'+(x.matched?'':' · 未同期の変更あり'):r.ack.includes(k)?'詳細なし・端末で確認':'確認待ち'),'record'))
+    }
+    if(r.mismatch)table.append(el('p','停止時の内容に差があります。更新を保留し、３台の状態を確認してください。','pt-fail'))
+   }
+  }
   const lock=running||driveBusy||UC.isBusy()||!connected()||!active()||foreign;
   $('poll296').disabled=lock;
   $('pause296').disabled=lock||held||stopped||!!prefs().hold;
@@ -851,11 +912,11 @@ const vault=(()=>{
  }
  function panel296(){
   const line=el('p','','muted'),peers=el('p');line.id='status296';line.setAttribute('role','status');peers.id='peers296';
-  const controls=actions(button('停止状況を確認',()=>run('poll')),button('３台の同期を一時停止',()=>{if(confirm('本人の３台に署名付き停止指示を送ります。開いていない端末は起動・認証後に確認します。'))run('pause')},'primary'),button('一括停止を解除',()=>{if(confirm('更新処理が終わり、ほかの端末も公開・復旧中でないことを確認しましたか？ 元の設定がONの端末のみ、次回の照合から自動同期します。'))run('resume')},'primary'));
+  const controls=actions(button('停止状況を確認',()=>run('poll')),button('３台の同期を一時停止',()=>{if(confirm('本人の３台に署名付き停止指示を送ります。v3.2では停止時に母艦設定を各端末内に退避し、版・世代・件数と退避結果を暗号化して共有します。開いていない端末は起動・認証後に確認します。'))run('pause')},'primary'),button('一括停止を解除',()=>{if(confirm('更新処理が終わり、ほかの端末も公開・復旧中でないことを確認しましたか？ 元の設定がONの端末のみ、次回の照合から自動同期します。'))run('resume')},'primary'));
   [...controls.children].forEach((b,i)=>b.id=['poll296','pause296','resume296'][i]);
-  const timing=el('small','','ui-hint');timing.id='wait31';
+  const snapshots=el('div');snapshots.id='snap32';snapshots.hidden=true;const timing=el('small','','ui-hint');timing.id='wait31';
   queueMicrotask(()=>{monitor297();draw296();clockStart31()});
-  return panel(el('small','MAINTENANCE'),el('h3','３台の一括メンテナンス'),line,peers,timing,controls,el('small','停止待ちは約４・８・12秒間隔で各５回まで確認。待機端末はDATAを開き認証。自動ONで照合後はDATA表示から２分間、約６秒ごとに停止記録の変化を確認。自動OFFなら「停止状況を確認」。３台の停止後に更新してください。','ui-hint'))
+  return panel(el('small','MAINTENANCE'),el('h3','３台の一括メンテナンス'),line,peers,timing,snapshots,controls,el('small','停止待ちは約４・８・12秒間隔で各５回まで確認。待機端末はDATAを開き認証。自動ONで照合後はDATA表示から２分間、約６秒ごとに停止記録の変化を確認。自動OFFなら「停止状況を確認」。３台の停止後に更新してください。','ui-hint'))
  }
 
  function panel29(){
@@ -871,7 +932,7 @@ const vault=(()=>{
   const status=el('p','','muted'),info=el('p');status.id='state29';info.id='info29';info.setAttribute('role','status');
   const guide=el('details');guide.append(el('summary','初回の手順・止まったとき'),el('p','３台の設定JSONを非公開で退避し、旧自動同期をすべてOFFにします。各端末でGoogle認証後に鍵を準備。最初はPCから確認し、承認後に１回送信。iPhone・iPadは内容を比較してから参加。自動同期は各端末で選択します。'),el('p','設定が異なる場合、初回はPC側の内容を採用するかキャンセル。２回目以降の競合は双方を残して停止します。自動同期中の画面中断や一時的な通信断は、復帰後に最大３回再照合します。結果不明の記録は再送せず読み直します。要確認の表示が残る場合は「今すぐ照合・同期」で確認。端末入れ替え時は安全のため同期を止めます。旧Driveファイルと更新時の別途バックアップは暗号化の対象外です。'));
   queueMicrotask(paint);
-  return panel(el('small','PERSONAL SYNC　/　v3.1'),el('h3','３台の暗号化同期'),status,info,controls,guide)
+  return panel(el('small','PERSONAL SYNC　/　v3.2'),el('h3','３台の暗号化同期'),status,info,controls,guide)
  }
  async function run(mode){
   const gate=mode==='gate',control=gate||['poll','pause','resume','watch'].includes(mode);
@@ -919,7 +980,7 @@ const vault=(()=>{
      assert(!local.transfer||local.transfer.group===group,'端末の入れ替えを検出しました。旧鍵での同期を停止しました。');
      waiting297=(kind,n)=>{notice296=(kind==='network'?'通信を再確認中':kind==='version'?'版の変化を再確認中':'Driveの反映を確認中')+' · '+n+' / 3';draw296()};
      const stat=await control296(d,local,senders,group,folder,guard,mode,!local.out&&!startPrefs.hold&&!stopped&&!!local.fingerprint&&active());
-     if(gate){assert(!local.out&&!startPrefs.hold&&(stat.open.length?stat.all:!auto()),'全端末の停止を再確認してください。');return true}
+     if(gate){assert(!stat.mismatch,'停止時の版・世代・登録内容が揃っていません。更新を保留してください。');assert(!local.out&&!startPrefs.hold&&(stat.open.length?stat.all:!auto()),'全端末の停止を再確認してください。');return true}
      if(control||stat.open.length){
       if(!checking&&active())changePref({hold:!!startPrefs.hold,retryAt:0});
       stopped=!!startPrefs.hold;message=stat.open.length?'一括停止中。設定は保持されています。':'停止指示なし。個別設定に従います。';
@@ -1403,7 +1464,7 @@ async function check05(){
  assert(!hits&&blocked===3);return true
 }
 
- return {test31,waitingRoles30:()=>paused296()?roles.filter(k=>!current296().ack.includes(k)):[],test297,panel296,test296,reset296:()=>{report296=null;notice296=""},safe296,paused296,gate296:async()=>{if(active())await run("gate")},open05,check06,check05,active,auto,panel29,schedule,test,testMerge,retryTests,stopTests,running:()=>running}
+ return {test32,test31,mismatch32:()=>!!current296()?.mismatch,waitingRoles30:()=>paused296()?roles.filter(k=>!current296().ack.includes(k)):[],test297,panel296,test296,reset296:()=>{report296=null;notice296=""},safe296,paused296,gate296:async()=>{if(active())await run("gate")},open05,check06,check05,active,auto,panel29,schedule,test,testMerge,retryTests,stopTests,running:()=>running}
 })();
 
  async function matchesAccount(candidate){
@@ -1425,7 +1486,7 @@ function panelView(stable){
  const result=el('p','未確認 · 新しい同期は停止中','muted');result.setAttribute('role','status');result.id='proof28';
  const local=button('この端末の設定を検査',()=>run(false),'primary'),group=button('旧検証グループを照合',()=>run(true));
  local.id='check28';group.id='group28';group.disabled=true;
- const box=panel(el('small','PERSONAL SYNC　/　v3.1'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
+ const box=panel(el('small','PERSONAL SYNC　/　v3.2'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
  let passed='';
  const stop=()=>{passed='';group.disabled=true;result.textContent='中断しました。画面を開いたまま再検査してください。'};
  async function run(remote){
@@ -1466,5 +1527,5 @@ function panelView(stable){
  }
  return box
 }
-return {matchesAccount:Enrol.matchesAccount,vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'3.1',panelView,selftest,simulate}
+return {matchesAccount:Enrol.matchesAccount,vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'3.2',panelView,selftest,simulate}
 })();
