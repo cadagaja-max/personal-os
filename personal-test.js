@@ -1,7 +1,7 @@
 'use strict';
 // Local diagnostics. Only synthetic records enter the test storage or report.
 const PT=(()=>{
- const key='personal-os:diagnostics:v2.9.6',build='2.9.6';
+ const key='personal-os:diagnostics:v2.9.7',build='2.9.7';
  const manual={
   basic:'PC・iPhone・iPadで起動し、表示版と登録内容を確認',
   ui:'変更画面を開き、縦横の表示、タップとPCのクリックを確認',
@@ -46,6 +46,7 @@ const PT=(()=>{
   ok(saved.pagesStatus===(offline?'配信未一致':'配信一致')&&saved.pagesCount===(offline?'0/1':'1/1'))
  }
  const tests=[
+ ['停止記録の再読込と検証エラー時の即時停止','送信せず停止状況を確認してください。',Sync28.vault.test297],
  ['一括停止の３台確認と別指示の拒否','更新を保留してください。',Sync28.vault.test296],
  ['MERU VIEWの履歴・分岐・明細差分','共有更新を保留してください。',Sync28.vault.check06],
  ['MERU VIEWの３台照合・改変と未承認の拒否','販売明細の共有を保留してください。',Sync28.vault.check05],
