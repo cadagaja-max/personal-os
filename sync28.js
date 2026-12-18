@@ -354,7 +354,7 @@ const Enrol=(()=>{
  function screen(stable){
   const line=el('p','先にGoogle認証し、PCから登録を始めます。','muted'),area=el('div'),note=el('p','','muted');
   line.id='deviceStatus';line.setAttribute('role','status');
-  const box=panel(el('small','PERSONAL SYNC　/　v2.9.4'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
+  const box=panel(el('small','PERSONAL SYNC　/　v2.9.5'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
   const add=(id,label,fn)=>{const b=button(label,fn,'primary');b.id=id;area.append(actions(b));return b};
   const refresh=()=>add('devices281','登録状況を確認',()=>run('read'));
   const init=()=>add('pc281','このPCを管理端末にする',()=>run('create'));
@@ -492,7 +492,7 @@ const Enrol=(()=>{
   }
   return box
  }
- // PERSONAL OS v2.9.4. Dedicated signing identities authenticate separate ECDH keys.
+ // PERSONAL OS v2.9.5. Dedicated signing identities authenticate separate ECDH keys.
 // The only exported key bytes are the public points. A fresh data key is wrapped for every recipient.
 const vault=(()=>{
  const channel='personal-os-29',pref='personal-os:secure29',pause='競合を検出しました。自動反映を停止し、双方を保持しました。';
@@ -617,7 +617,7 @@ const vault=(()=>{
   const status=el('p','','muted'),info=el('p');status.id='state29';info.id='info29';info.setAttribute('role','status');
   const guide=el('details');guide.append(el('summary','初回の手順・止まったとき'),el('p','３台の設定JSONを非公開で退避し、旧自動同期をすべてOFFにします。各端末でGoogle認証後に鍵を準備。最初はPCから確認し、承認後に１回送信。iPhone・iPadは内容を比較してから参加。自動同期は各端末で選択します。'),el('p','設定が異なる場合、初回はPC側の内容を採用するかキャンセル。２回目以降の競合は双方を残して停止します。自動同期中の画面中断や一時的な通信断は、復帰後に最大３回再照合します。結果不明の記録は再送せず読み直します。要確認の表示が残る場合は「今すぐ照合・同期」で確認。端末入れ替え時は安全のため同期を止めます。旧Driveファイルと更新時の別途バックアップは暗号化の対象外です。'));
   queueMicrotask(paint);
-  return panel(el('small','PERSONAL SYNC　/　v2.9.4'),el('h3','３台の暗号化同期'),status,info,controls,guide)
+  return panel(el('small','PERSONAL SYNC　/　v2.9.5'),el('h3','３台の暗号化同期'),status,info,controls,guide)
  }
  async function run(mode){
   if(busy||running){toast('処理中です。少しお待ちください。');return}
@@ -1128,7 +1128,18 @@ async function check05(){
  return {open05,check06,check05,active,auto,panel29,schedule,test,testMerge,retryTests,stopTests,running:()=>running}
 })();
 
- return {screen,tests,vault}
+ async function matchesAccount(candidate){
+  const db=await storage();let local;
+  try{local=await db.load()}finally{db.close()}
+  assert(local?.owner,mismatch);
+  const ctrl=new AbortController(),limit=setTimeout(()=>ctrl.abort(),15000);
+  try{
+   const res=await fetch('https://www.googleapis.com/drive/v3/about?fields=user(permissionId)',{headers:{Authorization:'Bearer '+candidate},signal:ctrl.signal,cache:'no-store',redirect:'error'});
+   assert(res.ok);const id=(await res.json()).user?.permissionId;assert(id);
+   return local.owner===await sha(marker+'|'+id)
+  }finally{clearTimeout(limit)}
+ }
+ return {screen,tests,vault,matchesAccount}
 })();
 
 let busy=false;
@@ -1136,7 +1147,7 @@ function panelView(stable){
  const result=el('p','未確認 · 新しい同期は停止中','muted');result.setAttribute('role','status');result.id='proof28';
  const local=button('この端末の設定を検査',()=>run(false),'primary'),group=button('旧検証グループを照合',()=>run(true));
  local.id='check28';group.id='group28';group.disabled=true;
- const box=panel(el('small','PERSONAL SYNC　/　v2.9.4'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
+ const box=panel(el('small','PERSONAL SYNC　/　v2.9.5'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
  let passed='';
  const stop=()=>{passed='';group.disabled=true;result.textContent='中断しました。画面を開いたまま再検査してください。'};
  async function run(remote){
@@ -1177,5 +1188,5 @@ function panelView(stable){
  }
  return box
 }
-return {vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'2.9.4',panelView,selftest,simulate}
+return {matchesAccount:Enrol.matchesAccount,vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'2.9.5',panelView,selftest,simulate}
 })();
