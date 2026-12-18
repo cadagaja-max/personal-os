@@ -354,7 +354,7 @@ const Enrol=(()=>{
  function screen(stable){
   const line=el('p','先にGoogle認証し、PCから登録を始めます。','muted'),area=el('div'),note=el('p','','muted');
   line.id='deviceStatus';line.setAttribute('role','status');
-  const box=panel(el('small','PERSONAL SYNC　/　v2.9.3'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
+  const box=panel(el('small','PERSONAL SYNC　/　v2.9.4'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
   const add=(id,label,fn)=>{const b=button(label,fn,'primary');b.id=id;area.append(actions(b));return b};
   const refresh=()=>add('devices281','登録状況を確認',()=>run('read'));
   const init=()=>add('pc281','このPCを管理端末にする',()=>run('create'));
@@ -492,7 +492,7 @@ const Enrol=(()=>{
   }
   return box
  }
- // PERSONAL OS v2.9.3. Dedicated signing identities authenticate separate ECDH keys.
+ // PERSONAL OS v2.9.4. Dedicated signing identities authenticate separate ECDH keys.
 // The only exported key bytes are the public points. A fresh data key is wrapped for every recipient.
 const vault=(()=>{
  const channel='personal-os-29',pref='personal-os:secure29',pause='競合を検出しました。自動反映を停止し、双方を保持しました。';
@@ -561,7 +561,7 @@ const vault=(()=>{
  function paint(){
   const p=$('state29');if(!p)return;
   const s=prefs(),waiting=s.retryAt&&auto()&&!stopped&&!running;
-  const stage=running?'処理中':stopped?'要確認':!navigator.onLine?'通信待ち':!connected()?'Google認証待ち':waiting?'再照合待ち':s.last?'待機中':'準備';
+  const stage=running?'処理中':waiting?'再照合待ち':stopped?'要確認':!navigator.onLine?'通信待ち':!connected()?'Google認証待ち':waiting?'再照合待ち':s.last?'待機中':'準備';
   const gen=s.generation&&s.last?' · 第'+s.generation+'世代':'';
   p.textContent=(active()?(auto()?'自動 ON':'自動 OFF'):'未開始')+' · '+stage+gen+(s.last?'　最終一致 '+new Date(s.last).toLocaleString('ja-JP'):'');
   const info=$('info29');
@@ -617,7 +617,7 @@ const vault=(()=>{
   const status=el('p','','muted'),info=el('p');status.id='state29';info.id='info29';info.setAttribute('role','status');
   const guide=el('details');guide.append(el('summary','初回の手順・止まったとき'),el('p','３台の設定JSONを非公開で退避し、旧自動同期をすべてOFFにします。各端末でGoogle認証後に鍵を準備。最初はPCから確認し、承認後に１回送信。iPhone・iPadは内容を比較してから参加。自動同期は各端末で選択します。'),el('p','設定が異なる場合、初回はPC側の内容を採用するかキャンセル。２回目以降の競合は双方を残して停止します。自動同期中の画面中断や一時的な通信断は、復帰後に最大３回再照合します。結果不明の記録は再送せず読み直します。要確認の表示が残る場合は「今すぐ照合・同期」で確認。端末入れ替え時は安全のため同期を止めます。旧Driveファイルと更新時の別途バックアップは暗号化の対象外です。'));
   queueMicrotask(paint);
-  return panel(el('small','PERSONAL SYNC　/　v2.9.3'),el('h3','３台の暗号化同期'),status,info,controls,guide)
+  return panel(el('small','PERSONAL SYNC　/　v2.9.4'),el('h3','３台の暗号化同期'),status,info,controls,guide)
  }
  async function run(mode){
   if(busy||running){toast('処理中です。少しお待ちください。');return}
@@ -636,6 +636,7 @@ const vault=(()=>{
    assert(!bg||auto());
    snapshot=pinState();
    function guard(){
+    if(bg&&!ac.signal.aborted&&!idle()&&connected()&&auto()&&!foreign&&pinState().every((v,i)=>v===snapshot[i]))throw new Temporary('hidden');
     assert(!ac.signal.aborted&&idle()&&connected()&&(!bg?page==='DATA':auto())&&!driveBusy&&!UC.isBusy()&&!PT.isBusy()&&!old()&&pinState().every((v,i)=>v===snapshot[i]),'中断しました。画面・設定・認証を確認後、再度照合してください。');
     DC.ready29()
    }
@@ -835,7 +836,7 @@ const MeruReader=(()=>{
  async function issue(s,source,meta){
   allowed(s);assert(s.local.role==='PC',stop);
   const data=view(source);
-  const h={role:'PC',channel:tag,group:s.group,seq:1,prev:'',id:meta.id,kind:meta.kind,created:meta.created};
+  const h={role:'PC',channel:tag,group:s.group,seq:meta.seq??1,prev:meta.prev??'',id:meta.id,kind:meta.kind,created:meta.created};
   const box=await seal(s.local,s.receivers,h,data);
   allowed(s);return box
  }
@@ -893,55 +894,156 @@ async function viewSession(guard,signal,job){
   }finally{db.close()}
  })
 }
-async function snapshot05(s,d,folder,verify,guard,kind,source){
+// Read-only retries. Never retry creation, cancellation, identity or signature failures.
+async function retry06(read,guard,notify){
+ for(let i=0;;i++){
+  guard();
+  try{return await read()}
+  catch(e){
+   if(!(e instanceof Temporary)||i>=3)throw e;
+   guard();notify('保存先の反映を待っています · 再照合 '+(i+1)+'/3（再送なし）');
+   await new Promise(r=>setTimeout(r,[600,1500,3000][i]))
+  }
+ }
+}
+function chain06(nodes,prior){
+ const chain=[...nodes].sort((a,b)=>a.seq-b.seq);
+ let prev='';
+ for(const [i,x] of chain.entries()){
+  assert(x.seq===i+1&&x.prev===prev&&validId(x.id)&&/^[a-f0-9]{64}$/.test(x.hash),'共有履歴が分岐または欠落しています。更新を止めました。');
+  prev=x.hash
+ }
+ if(prior)assert(chain.some(x=>x.id===prior.id&&x.hash===prior.hash&&x.seq===(prior.seq??1)),'前回の記録と一致しません。更新を止めました。');
+ return chain
+}
+function diff06(a,b){
+ const counts=new Map();let plus=0;
+ for(const r of a.rows){const k=canonical(r);counts.set(k,(counts.get(k)||0)+1)}
+ for(const r of b.rows){const k=canonical(r);if(counts.get(k))counts.set(k,counts.get(k)-1);else plus++}
+ return {plus,minus:a.rows.length+plus-b.rows.length}
+}
+async function snapshot05(s,d,folder,verify,guard,kind,source,notify){
  const type=kind==='demo'?'mv05demo':'mv05sales',tag=await digest([type,s.group]),key='personal-os:meru-view05:'+tag;
+ const limit=50,name=type+'.json',retry=fn=>retry06(fn,guard,notify);
  const pin=()=>JSON.parse(localStorage.getItem(key)||'null');
  const save=v=>{guard();localStorage.setItem(key,JSON.stringify(v));assert(canonical(pin())===canonical(v),viewError)};
+ const prior=pin();
+ if(prior)assert(validId(prior.id)&&/^[a-f0-9]{64}$/.test(prior.hash),viewError);
  const list=async()=>{
   const q="trashed=false and appProperties has { key='posMeru05' and value='"+tag+"' } and '"+folder+"' in parents";
-  const x=await d.viewCall(api+'?spaces=drive&pageSize=2&fields=nextPageToken,incompleteSearch,files(id)&q='+encodeURIComponent(q));
-  assert(x&&!x.nextPageToken&&!x.incompleteSearch&&Array.isArray(x.files)&&x.files.length<=1&&x.files.every(r=>validId(r.id)),viewError);
-  return x.files[0]?.id
+  const x=await d.viewCall(api+'?spaces=drive&pageSize=100&fields=nextPageToken,incompleteSearch,files(id,version)&q='+encodeURIComponent(q));
+  assert(x&&!x.nextPageToken&&!x.incompleteSearch&&Array.isArray(x.files)&&x.files.length<=limit&&x.files.every(r=>validId(r.id)&&r.version)&&new Set(x.files.map(r=>r.id)).size===x.files.length,viewError);
+  return x.files
  };
- const name=type+'.json';
  async function get(id){
   assert(validId(id),viewError);const path=api+'/'+id;
   async function meta(){
    const a=await d.viewCall(path+'?fields=id,name,parents,mimeType,trashed,shared,ownedByMe,appProperties,version,size');
-   assert(a&&a.id===id&&a.name===name&&a.parents?.length===1&&a.parents[0]===folder&&a.mimeType==='application/json'&&a.appProperties?.posMeru05===tag&&a.shared===false&&a.ownedByMe===true&&a.trashed===false&&a.version&&Number(a.size)>0&&Number(a.size)<=4600000,viewError);
+   if(!a)throw new Temporary('index');
+   assert(a.id===id&&a.name===name&&a.parents?.length===1&&a.parents[0]===folder&&a.mimeType==='application/json'&&a.appProperties?.posMeru05===tag&&a.shared===false&&a.ownedByMe===true&&a.trashed===false&&a.version&&Number(a.size)>0&&Number(a.size)<=4600000,viewError);
    return a.version
   }
-  const version=await meta(),box=await d.viewCall(path+'?alt=media');
-  assert(version===await meta()&&box?.data?.header?.id===id&&box.data.header.kind===kind&&Number.isSafeInteger(box.data.header.created),viewError);
-  return box
+  let observed;
+  return retry(async()=>{
+   const version=await meta(),box=await d.viewCall(path+'?alt=media');
+   if(!box)throw new Temporary('index');
+   const h=box.data?.header;
+   assert(h?.id===id&&h.kind===kind&&Number.isSafeInteger(h.created)&&h.group===s.group&&h.role==='PC'&&h.channel==='meru-view-05',viewError);
+   await trusted(s.senders.PC,box);
+   const hash=await digest(box);
+   assert(!observed||hash===observed,viewError);observed=hash;
+   if(version!==await meta())throw new Temporary('index');
+   return {box,item:{id,hash,seq:h.seq,prev:h.prev,version}}
+  })
  }
- const prior=pin(),found=await list();
- assert(!prior||validId(prior.id)&&/^[a-f0-9]{64}$/.test(prior.hash)&&(!found||found===prior.id),viewError);
- let id=found||prior?.id,expected=prior?.hash;
+ const index=await retry(list);
+ const missing=prior&&!index.some(x=>x.id===prior.id);
+ if(missing)index.push({id:prior.id});
+ const nodes=[],cache=prior?.history||[];
+ let newest=null;
+ for(const x of index){
+  const old=cache.find(a=>a.id===x.id&&a.version===x.version);
+  if(old&&prior&&!prior.pending&&old.id!==prior.id){nodes.push(old);continue}
+  const loaded=await get(x.id);nodes.push(loaded.item);
+  if(!newest||newest.item.seq<loaded.item.seq)newest=loaded
+ }
+ const chain=chain06(nodes,prior);
+ const ids=()=>chain.map(x=>x.id).sort().join(',');
+ async function stable(){
+  await retry(async()=>{
+   const rows=await list();
+   if(rows.length<chain.length)throw new Temporary('index');
+   assert(rows.map(x=>x.id).sort().join(',')===ids(),'照合中に共有履歴が変わりました。「読む」で確認してください。');
+   for(const x of rows){
+    const node=chain.find(n=>n.id===x.id);
+    if(node.version!==x.version){
+     const {item}=await get(x.id);assert(item.hash===node.hash,viewError);
+     node.version=item.version
+    }
+   }
+  })
+ }
+ async function decode(loaded){
+  const n=chain.length;
+  assert(n&&loaded?.item.hash===chain[n-1].hash,viewError);
+  const prev=n>1?chain[n-2]:null;
+  const {result}=await MeruReader.read(s,()=>loaded.box,prev,verify);
+  await stable();guard();
+  return {...result,created:loaded.box.data.header.created,seq:n}
+ }
+ let current=newest?await decode(newest):null;
  if(source){
   assert(s.local.role==='PC','管理PCのみ保存できます。');
-  assert(!id,'すでに保存済みか確認待ちです。「読む」で確認してください。');
-  const v=MeruReader.view(source);
-  assert(confirm((kind==='sales'?'３台で架空３件の一致を確認済みの場合のみ続行してください。\n':'')+(kind==='demo'?'架空の販売明細':'実際の販売明細')+' '+v.sales+'件 ／ ¥'+v.total.toLocaleString('ja-JP')+'\n販売日時・商品名・金額を暗号化して非共有の端末登録フォルダに新規保存し、承認した３台に共有します。この版では差し替えできません。保存しますか？'),'保存を中止しました。');
-  guard();id=await d.id();
-  const box=await MeruReader.issue(s,source,{id,kind,created:Date.now()});
-  expected=await digest(box);
-  await verify();assert(!await list()&&!pin(),viewError);
+  assert(!prior?.pending,'前回の保存結果を先に「読む」で確認してください。');
+  assert(kind!=='demo'||!current,'架空３件は保存済みです。「読む」で確認してください。');
+  const v=MeruReader.view(source),diff=current?diff06(current,v):null;
+  if(diff&&!diff.plus&&!diff.minus)return {...current,unchanged:true};
+  assert(chain.length<limit,'共有履歴が50世代に達しました。元の明細は保持しています。');
+  const comparison=current?'前回 '+current.sales+'件 ／ ¥'+current.total.toLocaleString('ja-JP')+' → 今回 '+v.sales+'件 ／ ¥'+v.total.toLocaleString('ja-JP')+'\n追加 '+diff.plus+'件・除外 '+diff.minus+'件（変更は追加と除外で計上）':'初回 '+v.sales+'件 ／ ¥'+v.total.toLocaleString('ja-JP');
+  guard();
+  assert(confirm((kind==='demo'?'架空の販売明細':'実際の販売明細 · 最新の通常JSONであることを確認してください。')+'\n'+comparison+'\n第'+(chain.length+1)+'世代を暗号化して非共有Driveに新規保存し、承認済みの３台で閲覧可能にします。過去の世代も残ります。続けますか？'),'保存を中止しました。');
+  if(diff?.minus)assert(confirm('前回の明細のうち '+diff.minus+'件が最新表示から外れます。古いJSONでないことを確認しましたか？'),'保存を中止しました。');
+  guard();const id=await d.id(),seq=chain.length+1;
+  const box=await MeruReader.issue(s,source,{id,kind,seq,prev:chain.at(-1)?.hash||'',created:Date.now()});
+  const hash=await digest(box);
+  await verify();await stable();guard();
+  assert(canonical(pin())===canonical(prior),viewError);
   const metadata={id,name,mimeType:'application/json',parents:[folder],appProperties:{posMeru05:tag}};
   const b='mv'+hex(rand()),part=x=>'--'+b+'\r\nContent-Type: application/json; charset=utf-8\r\n\r\n'+JSON.stringify(x)+'\r\n';
   const body=part(metadata)+part(box)+'--'+b+'--\r\n';
-  save({id,hash:expected,pending:true});
+  save({id,seq,hash,pending:true});
+  notify('第'+seq+'世代を保存中…');
   try{await d.viewCall('/upload'+api+'?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body})}
-  catch{guard()} // Always reconcile the reserved ID. Never POST again.
+  catch(e){guard();if(!(e instanceof Temporary)&&e?.name!=='SyntaxError')throw e}
+  notify('同じIDを読み戻しています…');
+  newest=await get(id);assert(newest.item.hash===hash,viewError);
+  chain.push(newest.item);current=await decode(newest)
  }
- assert(id,'未保存です。先に管理PCで保存してください。');
- const box=await get(id),hash=await digest(box);
- assert(!expected||expected===hash,viewError);
- const {result}=await MeruReader.read(s,()=>box,null,verify);
- guard();assert(!pin()||pin().id===id&&pin().hash===hash,viewError);
- save({id,hash,pending:false});return {...result,created:box.data.header.created}
+ assert(current,'未保存です。先に管理PCで保存してください。');
+ guard();save({id:newest.item.id,seq:chain.length,hash:newest.item.hash,pending:false,history:chain});return current
 }
-function open05(){
+function check06(){
+ const a={id:'first',seq:1,prev:'',hash:'a'.repeat(64)},b={id:'second',seq:2,prev:a.hash,hash:'b'.repeat(64)};
+ assert(chain06([b,a],{id:a.id,hash:a.hash})[1]===b);
+ let stopped=0;
+ for(const rows of [[b],[a],[a,b,{...b,id:'third'}],[a,{...b,prev:''}]])try{chain06(rows,b)}catch{stopped++}
+ const v=MeruReader.view(sample()),w=MeruReader.view(sample(true));
+ assert(stopped===4&&diff06(v,w).plus===1&&diff06(w,v).minus===1)
+}
+let opening06=false;
+ async function open05(){
+ if(opening06)return;
+ if(running){
+  opening06=true;toast('設定の同期完了後にMERU VIEWを開きます。');
+  try{
+   for(let i=0;i<300&&running;i++){
+    await new Promise(r=>setTimeout(r,200));
+    if(document.hidden||page!=='APPS')return
+   }
+   if(running){toast('同期が続いています。DATAで状態を確認してください。');return}
+  }finally{opening06=false}
+ }
+ 
  if($('view05'))return;
  const dlg=el('dialog'),out=el('div'),status=el('p','','muted'),tools=el('div'),file=el('input');
  dlg.id='view05';dlg.setAttribute('aria-label','MERU VIEW');status.id='mvStatus';status.setAttribute('role','status');
@@ -954,8 +1056,9 @@ function open05(){
  dlg.oncancel=e=>{e.preventDefault();dismiss()};
  const btn=(id,label,fn)=>{const x=button(label,fn);x.id=id;return x};
  const close=btn('mvClose','閉じる',dismiss);
- dlg.append(el('small','MERU VIEW　/　LAB v0.5'),el('h2','販売明細の閲覧'),el('p','PCで共有した時点の記録です。元アプリの変更は自動反映されません。','muted'),tools,status,close,out,file);
+ dlg.append(el('small','MERU VIEW　/　LAB v0.6'),el('h2','販売明細の閲覧'),el('p','管理PCで共有した時点の明細です。元アプリの変更は自動反映されません。','muted'),tools,status,close,out,file);
  document.body.append(dlg);dlg.showModal();close.focus();
+ if(stopped||foreign||prefs().hold||!active()){status.textContent=foreign?'別タブに更新があります。開き直してください。':'設定同期の確認が必要です。DATAで「今すぐ照合・同期」を実行してください。';tools.append(button('DATAへ',()=>{dismiss();go('DATA')}));return}
  if(!connected()){status.textContent='DATAでGoogle認証後、APPSに戻ってください。';tools.append(button('DATAへ',()=>{dismiss();go('DATA')}));return}
  const fixed=token;
  function show(v,kind){
@@ -981,9 +1084,9 @@ function open05(){
     if(kind==='init'){
      tools.append(el('h3','架空データ'),actions(btn('mvDemoRead','架空３件を読む',()=>start('demo'))));
      if(s.local.role==='PC')tools.lastChild.append(btn('mvDemoSave','架空３件を保存',()=>start('demo',true)));
-     const extra=el('details');extra.append(el('summary','実際の販売明細'),el('p','閲覧専用。本人の３台で架空３件を確認後に使用。管理PCから１回だけ共有できます。'),btn('mvRead','販売明細を読む',()=>start('sales')));
+     const extra=el('details');extra.append(el('summary','実際の販売明細'),el('p','閲覧専用。本人の３台で架空３件を確認後に使用。管理PCで最新の通常JSONを選ぶと、前回との差を確認して共有できます。'),btn('mvRead','販売明細を読む',()=>start('sales')));
      if(s.local.role==='PC')extra.append(btn('mvSelect','通常JSONを選ぶ',()=>file.click()));
-     tools.append(extra);status.textContent=s.local.role+' · 承認確認済み';return
+     extra.open=true;tools.prepend(extra);status.textContent=s.local.role+' · 承認確認済み';return
     }
     status.textContent='暗号化した記録を照合中…';let source=null;
     if(f&&kind==='sales'){
@@ -993,10 +1096,10 @@ function open05(){
      assert(s.local.role==='PC'&&/\.json$/i.test(f.name)&&f.size>0&&f.size<=8388608,'通常のJSONを選んでください。');
      source=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()));guard()
     }else if(f)source=sample();
-    const v=await snapshot05(s,d,folder,verify,guard,kind,source);
-    guard();status.textContent='復号・照合済み。２分後または画面を離れると閉じます。';show(v,kind)
+    const v=await snapshot05(s,d,folder,verify,guard,kind,source,msg=>{guard();status.textContent=msg});
+    guard();status.textContent=(v.unchanged?'内容は同一です。追加保存なし。':'')+'復号・照合済み · 明細 第'+v.seq+'世代。２分後または画面を離れると閉じます。';show(v,kind)
    })
-  }catch(e){if(n===attempt)status.textContent=(e.constructor===Error&&/[ぁ-龠]/.test(e.message)?e.message:viewError)+(f&&e.message!=='保存を中止しました。'?' 送信後は再送せず「読む」で確認してください。':'')}
+  }catch(e){if(n===attempt)status.textContent=(e instanceof Temporary?'通信または反映の確認待ちです。再送せず少し待って「読む」で確認してください。':e.constructor===Error&&/[ぁ-龠]/.test(e.message)?e.message:viewError)+(f&&e.message!=='保存を中止しました。'?' 送信後は再送せず「読む」で確認してください。':'')}
   finally{clearTimeout(timeout);if(n===attempt)tools.inert=false}
  }
  file.onchange=()=>{const f=file.files[0];if(f)start('sales',f)};
@@ -1022,7 +1125,7 @@ async function check05(){
  assert(!hits&&blocked===3);return true
 }
 
- return {open05,check05,active,auto,panel29,schedule,test,testMerge,retryTests,stopTests,running:()=>running}
+ return {open05,check06,check05,active,auto,panel29,schedule,test,testMerge,retryTests,stopTests,running:()=>running}
 })();
 
  return {screen,tests,vault}
@@ -1033,7 +1136,7 @@ function panelView(stable){
  const result=el('p','未確認 · 新しい同期は停止中','muted');result.setAttribute('role','status');result.id='proof28';
  const local=button('この端末の設定を検査',()=>run(false),'primary'),group=button('旧検証グループを照合',()=>run(true));
  local.id='check28';group.id='group28';group.disabled=true;
- const box=panel(el('small','PERSONAL SYNC　/　v2.9.3'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
+ const box=panel(el('small','PERSONAL SYNC　/　v2.9.4'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
  let passed='';
  const stop=()=>{passed='';group.disabled=true;result.textContent='中断しました。画面を開いたまま再検査してください。'};
  async function run(remote){
@@ -1074,5 +1177,5 @@ function panelView(stable){
  }
  return box
 }
-return {vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'2.9.3',panelView,selftest,simulate}
+return {vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'2.9.4',panelView,selftest,simulate}
 })();

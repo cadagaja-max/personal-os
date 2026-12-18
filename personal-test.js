@@ -1,7 +1,7 @@
 'use strict';
 // Local diagnostics. Only synthetic records enter the test storage or report.
 const PT=(()=>{
- const key='personal-os:diagnostics:v2.9.3',build='2.9.3';
+ const key='personal-os:diagnostics:v2.9.4',build='2.9.4';
  const manual={
   basic:'PC・iPhone・iPadで起動し、表示版と登録内容を確認',
   ui:'変更画面を開き、縦横の表示、タップとPCのクリックを確認',
@@ -46,6 +46,7 @@ const PT=(()=>{
   ok(saved.pagesStatus===(offline?'配信未一致':'配信一致')&&saved.pagesCount===(offline?'0/1':'1/1'))
  }
  const tests=[
+ ['MERU VIEWの履歴・分岐・明細差分','共有更新を保留してください。',Sync28.vault.check06],
  ['MERU VIEWの３台照合・改変と未承認の拒否','販売明細の共有を保留してください。',Sync28.vault.check05],
  ['登録アプリの起動案内の判定','いつものアプリアイコンから起動してください。',()=>{const u='https://example.org/',phone={userAgent:'iPhone'};ok(needsLaunchGuide(u,phone)&&needsLaunchGuide(u,{platform:'MacIntel',maxTouchPoints:5})&&!needsLaunchGuide(u,{platform:'MacIntel',maxTouchPoints:0})&&!needsLaunchGuide(u,{platform:'Win32',maxTouchPoints:10})&&!needsLaunchGuide('shortcuts://run-shortcut',phone))}],
  ['復帰後の再照合と回数制限','接続を確認し手動で照合してください。',Sync28.vault.retryTests],
