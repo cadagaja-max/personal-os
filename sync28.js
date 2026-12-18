@@ -358,7 +358,7 @@ const Enrol=(()=>{
  function screen(stable){
   const line=el('p','先にGoogle認証し、PCから登録を始めます。','muted'),area=el('div'),note=el('p','','muted');
   line.id='deviceStatus';line.setAttribute('role','status');
-  const box=panel(el('small','PERSONAL SYNC　/　v3.2'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
+  const box=panel(el('small','PERSONAL SYNC　/　v3.3'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
   const add=(id,label,fn)=>{const b=button(label,fn,'primary');b.id=id;area.append(actions(b));return b};
   const refresh=()=>add('devices281','登録状況を確認',()=>run('read'));
   const init=()=>add('pc281','このPCを管理端末にする',()=>run('create'));
@@ -496,7 +496,7 @@ const Enrol=(()=>{
   }
   return box
  }
- // PERSONAL OS v3.2. Dedicated signing identities authenticate separate ECDH keys.
+ // PERSONAL OS v3.3. Dedicated signing identities authenticate separate ECDH keys.
 // The only exported key bytes are the public points. A fresh data key is wrapped for every recipient.
 const vault=(()=>{
  const channel='personal-os-29',pref='personal-os:secure29',pause='競合を検出しました。自動反映を停止し、双方を保持しました。';
@@ -932,7 +932,7 @@ const vault=(()=>{
   const status=el('p','','muted'),info=el('p');status.id='state29';info.id='info29';info.setAttribute('role','status');
   const guide=el('details');guide.append(el('summary','初回の手順・止まったとき'),el('p','３台の設定JSONを非公開で退避し、旧自動同期をすべてOFFにします。各端末でGoogle認証後に鍵を準備。最初はPCから確認し、承認後に１回送信。iPhone・iPadは内容を比較してから参加。自動同期は各端末で選択します。'),el('p','設定が異なる場合、初回はPC側の内容を採用するかキャンセル。２回目以降の競合は双方を残して停止します。自動同期中の画面中断や一時的な通信断は、復帰後に最大３回再照合します。結果不明の記録は再送せず読み直します。要確認の表示が残る場合は「今すぐ照合・同期」で確認。端末入れ替え時は安全のため同期を止めます。旧Driveファイルと更新時の別途バックアップは暗号化の対象外です。'));
   queueMicrotask(paint);
-  return panel(el('small','PERSONAL SYNC　/　v3.2'),el('h3','３台の暗号化同期'),status,info,controls,guide)
+  return panel(el('small','PERSONAL SYNC　/　v3.3'),el('h3','３台の暗号化同期'),status,info,controls,guide)
  }
  async function run(mode){
   const gate=mode==='gate',control=gate||['poll','pause','resume','watch'].includes(mode);
@@ -1409,6 +1409,7 @@ let opening06=false;
    }more.hidden=index>=v.rows.length
   }
   out.append(el('h3',(kind==='demo'?'架空':'販売')+' '+v.sales+'件 ／ ¥'+v.total.toLocaleString('ja-JP')),el('small','共有日時 '+new Date(v.created).toLocaleString('ja-JP')),rows,more);add();
+  if(kind==='sales')out.prepend(MeruCheck.compare33(v,(before,source)=>diff06(before,MeruReader.view(source)),()=>dlg.open&&!document.hidden&&connected()&&token===fixed&&!foreign&&!stopped&&!prefs().hold));
   timer=setTimeout(dismiss,120000)
  }
  async function start(kind,f){
@@ -1433,7 +1434,8 @@ let opening06=false;
      const demo=JSON.parse(localStorage.getItem(demoKey)||'null');
      assert(demo&&demo.pending===false&&validId(demo.id),'先に架空３件をPCで保存・照合してください。');
      assert(s.local.role==='PC'&&/\.json$/i.test(f.name)&&f.size>0&&f.size<=8388608,'通常のJSONを選んでください。');
-     source=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()));guard()
+     const raw33=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());guard();
+     try{source=MeruCheck.single33(raw33)}catch{throw Error('通常JSONを確認できません。空の控え・重複・形式を確認してください。')}
     }else if(f)source=sample();
     const v=await snapshot05(s,d,folder,verify,guard,kind,source,msg=>{guard();status.textContent=msg});
     guard();status.textContent=(v.unchanged?'内容は同一です。追加保存なし。':'')+'復号・照合済み · 明細 第'+v.seq+'世代。２分後または画面を離れると閉じます。';show(v,kind)
@@ -1486,7 +1488,7 @@ function panelView(stable){
  const result=el('p','未確認 · 新しい同期は停止中','muted');result.setAttribute('role','status');result.id='proof28';
  const local=button('この端末の設定を検査',()=>run(false),'primary'),group=button('旧検証グループを照合',()=>run(true));
  local.id='check28';group.id='group28';group.disabled=true;
- const box=panel(el('small','PERSONAL SYNC　/　v3.2'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
+ const box=panel(el('small','PERSONAL SYNC　/　v3.3'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
  let passed='';
  const stop=()=>{passed='';group.disabled=true;result.textContent='中断しました。画面を開いたまま再検査してください。'};
  async function run(remote){
@@ -1527,5 +1529,5 @@ function panelView(stable){
  }
  return box
 }
-return {matchesAccount:Enrol.matchesAccount,vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'3.2',panelView,selftest,simulate}
+return {matchesAccount:Enrol.matchesAccount,vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'3.3',panelView,selftest,simulate}
 })();

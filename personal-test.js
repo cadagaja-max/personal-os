@@ -1,7 +1,7 @@
 'use strict';
 // Local diagnostics. Only synthetic records enter the test storage or report.
 const PT=(()=>{
- const key='personal-os:diagnostics:v3.2',build='3.2';
+ const key='personal-os:diagnostics:v3.3',build='3.3';
  const manual={
   basic:'PC・iPhone・iPadで起動し、表示版と登録内容を確認',
   ui:'変更画面を開き、縦横の表示、タップとPCのクリックを確認',
@@ -46,6 +46,7 @@ const PT=(()=>{
   ok(saved.pagesStatus===(offline?'配信未一致':'配信一致')&&saved.pagesCount===(offline?'0/1':'1/1'))
  }
  const tests=[
+ ['MERUの通常JSON・空端末・同額の内容差・旧形式の往復','販売データを変更せず元の控えを保管してください。',MeruCheck.test33],
  ['停止時の端末記録と世代差の判定','３台の版・世代・アプリ数を確認してください。',Sync28.vault.test32],
  ['停止状況の変化検出と確認間隔','手動で停止状況を確認してください。',Sync28.vault.test31],
  ['停止記録の再読込と検証エラー時の即時停止','送信せず停止状況を確認してください。',Sync28.vault.test297],
@@ -64,7 +65,7 @@ const PT=(()=>{
  ['模擬通信断での誤判定防止','公開を再実行せず、配信状態を確認してください。',()=>delivery(true)],
  ['画面と読込ファイルの版','オンラインで母艦をすべて閉じ、開き直してください。',()=>{
    const refs=[...document.querySelectorAll('script[defer][src],link[rel=stylesheet]')].map(x=>x.getAttribute('src')||x.getAttribute('href')).filter(x=>!x.includes('://'));
-   ok(VERSION===build&&$('versionLabel').textContent.endsWith('v'+build)&&refs.length===16&&refs.includes('sync28.js?v='+build)&&Sync28.version===build&&refs.every(x=>x.endsWith('?v='+build))&&refs.includes('personal-test.js?v='+build));
+   ok(VERSION===build&&$('versionLabel').textContent.endsWith('v'+build)&&refs.length===17&&refs.includes("meru-check.js?v="+build)&&refs.includes('sync28.js?v='+build)&&Sync28.version===build&&refs.every(x=>x.endsWith('?v='+build))&&refs.includes('personal-test.js?v='+build));
  }],
  ['現在の画面幅と操作ボタン','向きと表示倍率を確認し、はみ出す画面を控えてください。',()=>{
    ok(document.documentElement.scrollWidth<=innerWidth+1&&['askMomo','mode','ptStart'].every(id=>$(id)?.getBoundingClientRect().width>0));
