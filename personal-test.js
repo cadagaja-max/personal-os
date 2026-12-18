@@ -1,7 +1,7 @@
 'use strict';
 // Local diagnostics. Only synthetic records enter the test storage or report.
 const PT=(()=>{
- const key='personal-os:diagnostics:v2.9.1',build='2.9.1';
+ const key='personal-os:diagnostics:v2.9.3',build='2.9.3';
  const manual={
   basic:'PC・iPhone・iPadで起動し、表示版と登録内容を確認',
   ui:'変更画面を開き、縦横の表示、タップとPCのクリックを確認',
@@ -46,6 +46,8 @@ const PT=(()=>{
   ok(saved.pagesStatus===(offline?'配信未一致':'配信一致')&&saved.pagesCount===(offline?'0/1':'1/1'))
  }
  const tests=[
+ ['MERU VIEWの３台照合・改変と未承認の拒否','販売明細の共有を保留してください。',Sync28.vault.check05],
+ ['登録アプリの起動案内の判定','いつものアプリアイコンから起動してください。',()=>{const u='https://example.org/',phone={userAgent:'iPhone'};ok(needsLaunchGuide(u,phone)&&needsLaunchGuide(u,{platform:'MacIntel',maxTouchPoints:5})&&!needsLaunchGuide(u,{platform:'MacIntel',maxTouchPoints:0})&&!needsLaunchGuide(u,{platform:'Win32',maxTouchPoints:10})&&!needsLaunchGuide('shortcuts://run-shortcut',phone))}],
  ['復帰後の再照合と回数制限','接続を確認し手動で照合してください。',Sync28.vault.retryTests],
  ['競合・認証切れ・手動操作の再試行禁止','自動同期を止めて状態を確認してください。',Sync28.vault.stopTests],
  ['３台限定の鍵配布・別鍵と改変の拒否','暗号化同期を停止してください。',Sync28.vault.test],

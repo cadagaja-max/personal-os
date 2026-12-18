@@ -57,3 +57,13 @@ button:not(:disabled):active{transform:scale(.97);filter:brightness(.85)}button:
 #info29.ok29{border-color:#57c5a3;background:rgba(50,170,139,.12)}
 #info29.warn29{border-color:#edb057;background:rgba(217,136,40,.12)}
 #state29{font-variant-numeric:tabular-nums}
+
+#launchGuide{overflow-wrap:anywhere;max-width:94vw}
+#launchGuide h2{margin:4px 0 18px}
+#launchGuide details{border-top:1px solid var(--line);margin-top:18px;padding-top:12px}
+#launchGuide summary{cursor:pointer;min-height:44px;padding:10px 0}
+#launchGuide button{width:100%;min-height:48px}
+
+#view05{overflow-wrap:anywhere}#view05 summary{cursor:pointer;padding:14px 0}
+#view05 button{margin:4px 6px 4px 0}#view05 .mvRow{padding:12px 0;border-top:1px solid var(--line)}
+#view05 .mvRow b{color:var(--accent)}#view05 [inert]{opacity:.6}
