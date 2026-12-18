@@ -243,7 +243,7 @@ const Enrol=(()=>{
    let out;try{out=await r.json()}catch(e){if(!signal.aborted&&e instanceof TypeError)throw new Temporary('network');throw e}guard();return out
   }
   function check(x,parent,type){
-   assert(x&&validId(x.id)&&x.ownedByMe===true&&x.shared===false&&x.trashed===false&&(type==="vault29"?x.appProperties?.posVault===marker:x.appProperties?.posDevice===marker)&&
+   assert(x&&validId(x.id)&&x.ownedByMe===true&&x.shared===false&&x.trashed===false&&(type==='maint296'?x.appProperties?.posMaint==='pos-maint-296':type==="vault29"?x.appProperties?.posVault===marker:x.appProperties?.posDevice===marker)&&
     (parent?x.mimeType==='application/json'&&x.name===fileName(type)&&x.parents?.length===1&&x.parents[0]===parent&&Number(x.size)<=(type==="vault29"?4800000:16384):
      x.name===name&&x.mimeType===folderType),mismatch)
   }
@@ -272,7 +272,7 @@ const Enrol=(()=>{
    return second
   }
   async function put({id,parent,type,body}){
-   const meta={id,name:parent?fileName(type):name,mimeType:parent?'application/json':folderType,appProperties:type==='vault29'?{posVault:marker}:{posDevice:marker}};
+   const meta={id,name:parent?fileName(type):name,mimeType:parent?'application/json':folderType,appProperties:type==='maint296'?{posMaint:'pos-maint-296'}:type==='vault29'?{posVault:marker}:{posDevice:marker}};
    if(parent){
     assert(await read(parent),mismatch);meta.parents=[parent];
     const boundary='pos'+hex(rand());
@@ -354,7 +354,7 @@ const Enrol=(()=>{
  function screen(stable){
   const line=el('p','先にGoogle認証し、PCから登録を始めます。','muted'),area=el('div'),note=el('p','','muted');
   line.id='deviceStatus';line.setAttribute('role','status');
-  const box=panel(el('small','PERSONAL SYNC　/　v2.9.5'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
+  const box=panel(el('small','PERSONAL SYNC　/　v2.9.6'),el('h3','ホーム画面版の端末登録'),el('p','PC・iPhone・iPad 各１台。非共有のDriveに登録記録だけを追加します。設定の暗号化同期はまだ始まりません。','muted'),line,area,note);
   const add=(id,label,fn)=>{const b=button(label,fn,'primary');b.id=id;area.append(actions(b));return b};
   const refresh=()=>add('devices281','登録状況を確認',()=>run('read'));
   const init=()=>add('pc281','このPCを管理端末にする',()=>run('create'));
@@ -492,7 +492,7 @@ const Enrol=(()=>{
   }
   return box
  }
- // PERSONAL OS v2.9.5. Dedicated signing identities authenticate separate ECDH keys.
+ // PERSONAL OS v2.9.6. Dedicated signing identities authenticate separate ECDH keys.
 // The only exported key bytes are the public points. A fresh data key is wrapped for every recipient.
 const vault=(()=>{
  const channel='personal-os-29',pref='personal-os:secure29',pause='競合を検出しました。自動反映を停止し、双方を保持しました。';
@@ -559,14 +559,14 @@ const vault=(()=>{
  const idle=()=>!$('view05')&&!document.hidden&&!$('dialog').open&&!['UPDATE','AUTOMATION','RELEASE'].includes(page)&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);
  const pinState=()=>[token,localStorage.getItem(KEY),JSON.stringify(state),localStorage.getItem(pref)];
  function paint(){
-  const p=$('state29');if(!p)return;
+  draw296();const p=$('state29');if(!p)return;
   const s=prefs(),waiting=s.retryAt&&auto()&&!stopped&&!running;
-  const stage=running?'処理中':waiting?'再照合待ち':stopped?'要確認':!navigator.onLine?'通信待ち':!connected()?'Google認証待ち':waiting?'再照合待ち':s.last?'待機中':'準備';
+  const stage=paused296()?'一括停止中':running?'処理中':waiting?'再照合待ち':stopped?'要確認':!navigator.onLine?'通信待ち':!connected()?'Google認証待ち':waiting?'再照合待ち':s.last?'待機中':'準備';
   const gen=s.generation&&s.last?' · 第'+s.generation+'世代':'';
   p.textContent=(active()?(auto()?'自動 ON':'自動 OFF'):'未開始')+' · '+stage+gen+(s.last?'　最終一致 '+new Date(s.last).toLocaleString('ja-JP'):'');
   const info=$('info29');
   const guidance=stopped?'前回の確認が未完了です。手動で再照合してください。':!navigator.onLine?'通信が戻るまで設定を保持します。':!connected()?'下のGoogle認証で接続してください。':waiting?'接続を確認して再照合します。':s.last?'前回の照合は完了しました。':'最初は３台それぞれで「鍵を準備・確認」。設定はまだ送信されません。';
-  info.textContent=running?message:stopped?(message||guidance):!navigator.onLine||!connected()?guidance:waiting?'自動再照合 '+s.retries+' / 3 · '+new Date(s.retryAt).toLocaleTimeString('ja-JP')+' 以降に確認します。':message||guidance;
+  info.textContent=paused296()&&!running?'一括停止中。自動同期の設定を保持しています。':running?message:stopped?(message||guidance):!navigator.onLine||!connected()?guidance:waiting?'自動再照合 '+s.retries+' / 3 · '+new Date(s.retryAt).toLocaleTimeString('ja-JP')+' 以降に確認します。':message||guidance;
   info.className='progress29 '+(running||waiting?'check29':stopped?'warn29':s.last&&connected()&&navigator.onLine?'ok29':'');
   $('auto29').textContent=auto()?'暗号化の自動同期をOFF':'暗号化の自動同期をON';
   $('auto29').disabled=!active()||running||(!auto()&&(!s.last||stopped));
@@ -604,6 +604,124 @@ const vault=(()=>{
   assert(!retryDelay(false,'network',0)&&!retryDelay(false,'hidden',0));
   assert(transient(503)&&transient(429)&&!transient(401)&&!transient(403)&&!transient(404))
  }
+ // Independent signed control records. Never toggle the user's auto preference.
+ const tag296='pos-maint-296',issue296='停止記録を照合できません。同期と公開を保留し、通信・登録・共有状態を確認してください。';
+ let report296=null,notice296='';
+ const cache296=new Map();
+ function summary296(rows){
+  const roots=rows.filter(x=>x.kind==='pause'),slots=new Map(),by=new Map();
+  for(const x of roots){
+   assert(Array.isArray(x.slots)&&x.slots.length===4&&!by.has(x.id),issue296);
+   by.set(x.id,{id:x.id,role:x.role,slots:x.slots,acks:[],closed:false});
+   x.slots.forEach((id,i)=>{assert(validId(id)&&!slots.has(id),issue296);slots.set(id,[x.id,i])})
+  }
+  const used=new Set();
+  for(const x of rows){
+   assert(!used.has(x.id)&&roles.includes(x.role),issue296);used.add(x.id);
+   if(x.kind==='pause'){assert(!slots.has(x.id),issue296);continue}
+   const [id,i]=slots.get(x.id)||[];assert(id&&x.parent===id,issue296);
+   if(i===3){assert(x.kind==='resume',issue296);by.get(id).closed=true}
+   else{assert(x.kind==='ack'&&x.role===roles[i],issue296);by.get(id).acks.push(x.role)}
+  }
+  const open=[...by.values()].filter(x=>!x.closed);
+  const ack=roles.filter(r=>open.length&&open.every(x=>x.acks.includes(r)));
+  return {open,ack,all:ack.length===3}
+ }
+ async function test296(){
+  const root={id:'root1',kind:'pause',role:'iPad',slots:['ack01','ack02','ack03','end01']};
+  const list=[root,...roles.map((role,i)=>({id:root.slots[i],kind:'ack',parent:root.id,role}))];
+  assert(!summary296(list.slice(0,3)).all&&summary296(list).all);
+  assert(!summary296([...list,{id:'end01',kind:'resume',parent:'root1',role:'PC'}]).open.length);
+  for(const bad of [{role:'iPhone'},{parent:'root2'},{id:'ack02'}]){
+   let denied=false;try{summary296([root,{...list[1],...bad}])}catch{denied=true}assert(denied)
+  }
+ }
+ async function control296(d,local,senders,group,folder,guard,mode,allowAck){
+  const ns='personal-os:maintenance:'+group,fields='id,name,mimeType,parents,ownedByMe,shared,trashed,appProperties,version,size';
+  const role=local.role,call=d.viewCall;
+  const q="trashed=false and appProperties has { key='posMaint' and value='"+tag296+"' } and '"+folder+"' in parents";
+  const getPins=()=>JSON.parse(localStorage.getItem(ns)||'{}');
+  function pinRow(x,hash){
+   guard();const pins=getPins();
+   if(Object.hasOwn(pins,x.id)){assert(pins[x.id]===hash,issue296);return}
+   pins[x.id]=hash;const raw=JSON.stringify(pins);localStorage.setItem(ns,raw);assert(localStorage.getItem(ns)===raw,issue296)
+  }
+  async function scan(retry=0){
+   let pageToken='',seen=new Set(),items=[];
+   do{
+    const v=await call(api+'?spaces=drive&pageSize=1000&fields=nextPageToken,incompleteSearch,files('+fields+')&q='+encodeURIComponent(q)+(pageToken?'&pageToken='+encodeURIComponent(pageToken):''));
+    assert(v&&Array.isArray(v.files)&&!v.incompleteSearch&&!seen.has(pageToken)&&seen.size<16,issue296);
+    seen.add(pageToken);items.push(...v.files);pageToken=v.nextPageToken
+   }while(pageToken);
+   const ids=new Set(items.map(x=>x.id)),rows=[];
+   assert(ids.size===items.length,issue296);
+   if(Object.keys(getPins()).some(id=>!ids.has(id))){
+    if(retry>=2)throw new Temporary('index');
+    await new Promise(ok=>setTimeout(ok,retry?1500:600));guard();return scan(retry+1)
+   }
+   for(const x of items){
+    d.check(x,folder,'maint296');assert(x.version,issue296);
+    const key=group+':'+x.id,hit=cache296.get(key);
+    if(hit?.version===x.version){rows.push(hit.data);continue}
+    const box=await d.read(x.id,folder,'maint296'),v=box?.data;
+    assert(v&&v.id===x.id&&v.group===group&&v.channel===tag296&&roles.includes(v.role),issue296);
+    await trusted(senders[v.role],box);pinRow(v,await digest(box));
+    cache296.set(key,{version:x.version,data:v});rows.push(v)
+   }
+   guard();return {count:items.length,...summary296(rows)}
+  }
+  async function post(v){
+   const data={channel:tag296,group,role,...v},body=await sign(local,data);
+   guard();assert(!await d.read(v.id,folder,'maint296'),issue296);
+   await d.put({id:v.id,parent:folder,type:'maint296',body});
+   const read=await d.read(v.id,folder,'maint296',body);
+   assert(read&&canonical(read)===canonical(body),issue296);
+   pinRow(v,await digest(body))
+  }
+  let s=await scan();
+  if(mode==='pause'){
+   assert(!s.open.length&&s.count<4000&&allowAck,'すでに停止中、履歴上限、または未確定の同期があります。状態を確認してください。');
+   const ids=await Promise.all(Array.from({length:5},()=>d.id()));
+   assert(new Set(ids).size===5,issue296);
+   await post({kind:'pause',id:ids[0],slots:ids.slice(1)});s=await scan()
+  }
+  if(mode==='resume'){
+   assert(s.open.length&&report296&&canonical(s.open.map(x=>x.id).sort())===canonical(report296.open.map(x=>x.id).sort()),'停止指示が変わりました。状態を確認してください。');
+   for(const x of s.open)await post({kind:'resume',parent:x.id,id:x.slots[3]});
+   s=await scan()
+  }
+  if(mode!=='gate'&&allowAck&&s.open.length){
+   let wrote=false;
+   for(const x of s.open)if(!x.acks.includes(role)){
+    await post({kind:'ack',parent:x.id,id:x.slots[roles.indexOf(role)]});wrote=true
+   }
+   if(wrote)s=await scan()
+  }
+  guard();report296={...s,role,at:Date.now(),session:expires};notice296='';
+  return s
+ }
+ const current296=()=>connected()&&report296?.session===expires&&report296;
+ const paused296=()=>!!current296()?.open?.length;
+ const safe296=()=>!!current296()?.all&&!foreign&&!prefs().hold&&!stopped;
+ function draw296(){
+  const n=$('status296');if(!n)return;
+  const r=current296(),held=paused296();
+  n.textContent=notice296||(!r?'停止状況は未確認です。':(held?(r.all?'全３台の停止を確認':'停止確認 '+r.ack.length+' / 3'):'停止指示なし')+' · '+new Date(r.at).toLocaleTimeString('ja-JP'));
+  $('peers296').textContent=held?roles.map(k=>k+(k===r.role?'（この端末）':'')+' '+(r.ack.includes(k)?'停止済み':'確認待ち')).join('　／　'):'';
+  const lock=running||driveBusy||UC.isBusy()||!connected()||!active()||foreign;
+  $('poll296').disabled=lock;
+  $('pause296').disabled=lock||held||stopped||!!prefs().hold;
+  $('resume296').disabled=lock||!held;
+  $('resume296').hidden=!held;$('pause296').hidden=held
+ }
+ function panel296(){
+  const line=el('p','','muted'),peers=el('p');line.id='status296';line.setAttribute('role','status');peers.id='peers296';
+  const controls=actions(button('停止状況を確認',()=>run('poll')),button('３台の同期を一時停止',()=>{if(confirm('本人の３台に署名付き停止指示を送ります。開いていない端末は起動・認証後に確認します。'))run('pause')},'primary'),button('一括停止を解除',()=>{if(confirm('更新処理が終わり、ほかの端末も公開・復旧中でないことを確認しましたか？ 元の設定がONの端末のみ、次回の照合から自動同期します。'))run('resume')},'primary'));
+  [...controls.children].forEach((b,i)=>b.id=['poll296','pause296','resume296'][i]);
+  queueMicrotask(draw296);
+  return panel(el('small','MAINTENANCE'),el('h3','３台の一括メンテナンス'),line,peers,controls,el('small','３台ともv2.9.6以降で使用。確認待ちの端末は母艦を開き、Google認証後に「停止状況を確認」。全員の停止確認後に更新。個別のON・OFFは保持します。','ui-hint'))
+ }
+
  function panel29(){
   const controls=actions(button('鍵を準備・確認',()=>run('key'),'primary'),button('',()=>run('manual'),'primary'),button('',()=>{
    if(auto()){set({auto:false,retryAt:0,retries:0});interrupt();message='自動同期を停止しました。'}
@@ -617,11 +735,16 @@ const vault=(()=>{
   const status=el('p','','muted'),info=el('p');status.id='state29';info.id='info29';info.setAttribute('role','status');
   const guide=el('details');guide.append(el('summary','初回の手順・止まったとき'),el('p','３台の設定JSONを非公開で退避し、旧自動同期をすべてOFFにします。各端末でGoogle認証後に鍵を準備。最初はPCから確認し、承認後に１回送信。iPhone・iPadは内容を比較してから参加。自動同期は各端末で選択します。'),el('p','設定が異なる場合、初回はPC側の内容を採用するかキャンセル。２回目以降の競合は双方を残して停止します。自動同期中の画面中断や一時的な通信断は、復帰後に最大３回再照合します。結果不明の記録は再送せず読み直します。要確認の表示が残る場合は「今すぐ照合・同期」で確認。端末入れ替え時は安全のため同期を止めます。旧Driveファイルと更新時の別途バックアップは暗号化の対象外です。'));
   queueMicrotask(paint);
-  return panel(el('small','PERSONAL SYNC　/　v2.9.5'),el('h3','３台の暗号化同期'),status,info,controls,guide)
+  return panel(el('small','PERSONAL SYNC　/　v2.9.6'),el('h3','３台の暗号化同期'),status,info,controls,guide)
  }
  async function run(mode){
+  const gate=mode==='gate',control=gate||['poll','pause','resume'].includes(mode);
+  if(gate)assert(!running&&!busy,'同期の終了を待ってください。');
+  if(control&&!gate&&(!active()||foreign||document.hidden||driveBusy||UC.isBusy()))return;
+  const view=page;
+  if(control)notice296='停止状況を確認中…';
   if(busy||running){toast('処理中です。少しお待ちください。');return}
-  const bg=mode==='auto',checking=mode==='key';
+  const bg=mode==='auto',checking=control||mode==='key';
   clearTimeout(pendingTimer);
   const startPrefs=prefs(),tries=Number(startPrefs.retries||0);
   if(bg&&(!auto()||stopped||startPrefs.hold||foreign||document.hidden))return;
@@ -637,6 +760,7 @@ const vault=(()=>{
    snapshot=pinState();
    function guard(){
     if(bg&&!ac.signal.aborted&&!idle()&&connected()&&auto()&&!foreign&&pinState().every((v,i)=>v===snapshot[i]))throw new Temporary('hidden');
+    if(control){assert(!ac.signal.aborted&&!foreign&&page===view&&!document.hidden&&connected()&&!driveBusy&&(gate||!UC.isBusy())&&!old()&&active()&&pinState().every((v,i)=>v===snapshot[i]),issue296);DC.ready29();return}
     assert(!ac.signal.aborted&&idle()&&connected()&&(!bg?page==='DATA':auto())&&!driveBusy&&!UC.isBusy()&&!PT.isBusy()&&!old()&&pinState().every((v,i)=>v===snapshot[i]),'中断しました。画面・設定・認証を確認後、再度照合してください。');
     DC.ready29()
    }
@@ -654,6 +778,13 @@ const vault=(()=>{
      const senders={PC:g.admin,iPhone:g.slots.iPhone.pub,iPad:g.slots.iPad.pub};
      const role=local.role,group=g.head,folder=g.folder;
      assert(!local.transfer||local.transfer.group===group,'端末の入れ替えを検出しました。旧鍵での同期を停止しました。');
+     const stat=await control296(d,local,senders,group,folder,guard,mode,!local.out&&!startPrefs.hold&&!stopped&&!!local.fingerprint&&active());
+     if(gate){assert(!local.out&&!startPrefs.hold&&(stat.open.length?stat.all:!auto()),'全端末の停止を再確認してください。');return true}
+     if(control||stat.open.length){
+      if(!checking&&active())changePref({hold:!!startPrefs.hold,retryAt:0});
+      stopped=!!startPrefs.hold;message=stat.open.length?'一括停止中。設定は保持されています。':'停止指示なし。個別設定に従います。';
+      return
+     }
      async function save(patch){guard();const v={...local,...patch,last:group};await db.save(v);local=await db.load();assert(local?.pub===v.pub&&local?.transfer?.point===v.transfer?.point&&local?.out?.id===v.out?.id,fail);guard()}
      const verifyGroup=async()=>{const again=await ledger(d,owner,local);assert(again.head===group,fail);guard()};
      async function write(job,retry){
@@ -776,6 +907,8 @@ const vault=(()=>{
     }finally{db.close()}
    })
   }catch(e){
+   report296=null;notice296='確認未完了。再送せず「停止状況を確認」を押してください。';
+   if(control){message=notice296;if(gate)throw Error(issue296);return}
    const kind=e instanceof Temporary?e.kind:(ac.signal.aborted&&e.constructor===Error&&e.message.startsWith('中断しました。画面')||e.name==='AbortError')?pendingCause:'';
    const delay=retryDelay(bg,kind,tries);
    stopped=true;
@@ -794,7 +927,7 @@ const vault=(()=>{
     e instanceof Temporary?e.message:e.constructor===Error&&/[ぁ-龠]/.test(e.message)?e.message:'通信または署名を確認できません。再送せず手動で照合してください。'
   }finally{
    clearTimeout(timer);activeController=null;busy=false;running=false;
-   if(changed)render();paint();schedule()
+   if(changed||control&&!gate&&page==='AUTOMATION')render();paint();schedule(mode==='resume'?3500:paused296()?30000:90000)
   }
  }
  async function test(){
@@ -1125,7 +1258,7 @@ async function check05(){
  assert(!hits&&blocked===3);return true
 }
 
- return {open05,check06,check05,active,auto,panel29,schedule,test,testMerge,retryTests,stopTests,running:()=>running}
+ return {panel296,test296,reset296:()=>{report296=null;notice296=""},safe296,paused296,gate296:async()=>{if(active())await run("gate")},open05,check06,check05,active,auto,panel29,schedule,test,testMerge,retryTests,stopTests,running:()=>running}
 })();
 
  async function matchesAccount(candidate){
@@ -1147,7 +1280,7 @@ function panelView(stable){
  const result=el('p','未確認 · 新しい同期は停止中','muted');result.setAttribute('role','status');result.id='proof28';
  const local=button('この端末の設定を検査',()=>run(false),'primary'),group=button('旧検証グループを照合',()=>run(true));
  local.id='check28';group.id='group28';group.disabled=true;
- const box=panel(el('small','PERSONAL SYNC　/　v2.9.5'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
+ const box=panel(el('small','PERSONAL SYNC　/　v2.9.6'),el('h3','暗号化同期の準備（旧検証版）'),el('p','従来の同期設定はそのままです。新しい同期先には送信しません。','muted'),actions(local,group),result);
  let passed='';
  const stop=()=>{passed='';group.disabled=true;result.textContent='中断しました。画面を開いたまま再検査してください。'};
  async function run(remote){
@@ -1188,5 +1321,5 @@ function panelView(stable){
  }
  return box
 }
-return {matchesAccount:Enrol.matchesAccount,vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'2.9.5',panelView,selftest,simulate}
+return {matchesAccount:Enrol.matchesAccount,vault:Enrol.vault,deviceScreen:Enrol.screen,deviceTests:Enrol.tests,version:'2.9.6',panelView,selftest,simulate}
 })();
